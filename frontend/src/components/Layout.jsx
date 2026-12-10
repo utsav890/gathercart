@@ -1,0 +1,156 @@
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import {
+  Bell,
+  BookmarkCheck,
+  Compass,
+  FolderHeart,
+  Home,
+  LogOut,
+  PlusCircle,
+  ShieldAlert,
+  ShoppingBag,
+  User,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+
+const NAV_ITEMS = [
+  { to: "/", label: "Home", icon: Home },
+  { to: "/discover", label: "Discover", icon: Compass },
+  { to: "/share", label: "Share", icon: PlusCircle },
+  { to: "/collections", label: "Collections", icon: FolderHeart },
+  { to: "/lists", label: "My Lists", icon: ShoppingBag },
+  { to: "/notifications", label: "Alerts", icon: Bell },
+  { to: "/profile", label: "Profile", icon: User },
+];
+
+export default function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login");
+  };
+
+  return (
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF8F5] pb-20 text-stone-900 md:pb-10">
+      {/* Desktop & Mobile Top Header */}
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white shadow-sm">
+              <BookmarkCheck className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="block whitespace-nowrap font-display text-lg font-bold tracking-tight text-stone-900">
+                GatherCart
+              </span>
+              <p className="hidden whitespace-nowrap text-[11px] text-stone-500 xl:block">
+                Discover products. Share good finds. Shop together.
+              </p>
+            </div>
+          </NavLink>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden items-center gap-1 md:flex lg:gap-1.5" aria-label="Main navigation">
+            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/"}
+                className={({ isActive }) =>
+                  `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors lg:px-3.5 ${
+                    isActive
+                      ? "bg-emerald-800 text-white shadow-sm"
+                      : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+            {user && ["admin", "moderator"].includes(user.role) && (
+              <NavLink
+                to="/moderation"
+                className={({ isActive }) =>
+                  `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors ${
+                    isActive
+                      ? "bg-amber-700 text-white"
+                      : "text-amber-800 hover:bg-amber-50"
+                  }`
+                }
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>Moderate</span>
+              </NavLink>
+            )}
+          </nav>
+
+          {/* Auth Actions */}
+          <div className="flex shrink-0 items-center gap-2">
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden whitespace-nowrap text-xs font-medium text-stone-500 xl:inline">
+                  @{user.username}
+                </span>
+                <button
+                  onClick={handleLogout}
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
+                  title="Sign out"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex shrink-0 items-center gap-2">
+                <NavLink
+                  to="/login"
+                  className="shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100"
+                >
+                  Sign in
+                </NavLink>
+                <NavLink
+                  to="/register"
+                  className="shrink-0 whitespace-nowrap rounded-full bg-emerald-800 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900"
+                >
+                  Join
+                </NavLink>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:py-7">
+        <Outlet />
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur-md md:hidden"
+        aria-label="Mobile navigation"
+      >
+        <div className="grid grid-cols-7 px-1 py-1.5">
+          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/"}
+              className={({ isActive }) =>
+                `flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] font-medium transition-colors ${
+                  isActive ? "text-emerald-800" : "text-stone-500 hover:text-stone-900"
+                }`
+              }
+            >
+              <Icon className="h-5 w-5" />
+              <span className="truncate max-w-full">{label}</span>
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}

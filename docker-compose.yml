@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gathercart}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gathercart}
+      POSTGRES_DB: ${POSTGRES_DB:-gathercart}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gathercart"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    environment:
+      APP_NAME: GatherCart
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:-change-this-to-a-strong-random-secret-key}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-gathercart}:${POSTGRES_PASSWORD:-gathercart}@postgres:5432/${POSTGRES_DB:-gathercart}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api/v1
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

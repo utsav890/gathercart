@@ -1,0 +1,70 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import ProductCard from "../components/ProductCard";
+import SafeLinkModal from "../components/SafeLinkModal";
+import { MemoryRouter } from "react-router-dom";
+
+describe("GatherCart UI Components", () => {
+  it("renders ProductCard with community-reported price disclaimer and store badge", () => {
+    const product = {
+      id: "prod-1",
+      title: "Stainless Steel Kettle",
+      brand: "Pigeon",
+      description: "Great for hostel rooms.",
+      image_url: null,
+      latest_observed_price: 799,
+      latest_currency: "INR",
+      contributor_username: "alice_shop",
+      contributor_display_name: "Alice",
+      likes_count: 4,
+      comments_count: 2,
+      saves_count: 3,
+      is_saved: false,
+      is_liked: false,
+      created_at: new Date().toISOString(),
+      primary_link: {
+        id: "link-1",
+        url: "https://www.amazon.in/dp/B09TEST",
+        domain: "amazon.in",
+        platform: "Amazon",
+        is_suspicious: false,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <ProductCard product={product} onLike={() => {}} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Stainless Steel Kettle")).toBeInTheDocument();
+    expect(screen.getByText("Amazon")).toBeInTheDocument();
+    expect(screen.getByText("₹799")).toBeInTheDocument();
+    expect(screen.getByText("Community reported — not independently verified")).toBeInTheDocument();
+    expect(screen.getByText("@alice_shop")).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+  });
+
+  it("renders SafeLinkModal with suspicious warning and noopener link", () => {
+    const onClose = vi.fn();
+    render(
+      <SafeLinkModal
+        linkInfo={{
+          url: "http://bit.ly/test",
+          domain: "bit.ly",
+          platform: "Other",
+          is_suspicious: true,
+          warning_reason: "Uses unencrypted HTTP instead of HTTPS. Uses a URL shortener.",
+        }}
+        onClose={onClose}
+      />
+    );
+
+    expect(screen.getByText("Leaving GatherCart")).toBeInTheDocument();
+    expect(screen.getByText("Safety Notice")).toBeInTheDocument();
+    const anchor = screen.getByRole("link", { name: /Open bit\.ly/i });
+    expect(anchor).toHaveAttribute("rel", "noopener noreferrer");
+    expect(anchor).toHaveAttribute("target", "_blank");
+  });
+});
