@@ -173,14 +173,19 @@ def test_link_preview_duplicate_edit_and_refresh_api(client):
     token = reg.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1. Restricted store (Zepto & Amazon) skips scraping cleanly and infers title from URL slug
-    zepto_preview = client.post(
-        "/api/v1/link-preview",
-        json={"url": "https://www.zepto.com/pn/nirmal-3-in-1-wet-dhoop-zipper/pvid/2cd45207"},
-    )
+    # 1. Zepto best-effort public preview infers title & category even if public HTML fetch is unavailable
+    with patch(
+        "app.services.link_intelligence.link_preview_service.fetch_public_html",
+        side_effect=PermissionError("Target site returned HTTP 403 (restricted)."),
+    ):
+        zepto_preview = client.post(
+            "/api/v1/link-preview",
+            json={"url": "https://www.zepto.com/pn/nirmal-3-in-1-wet-dhoop-zipper/pvid/2cd45207"},
+        )
     assert zepto_preview.status_code == 200
     assert zepto_preview.json()["store"]["store_name"] == "Zepto"
     assert zepto_preview.json()["detected"]["title"] == "Nirmal 3 In 1 Wet Dhoop Zipper"
+    assert zepto_preview.json()["detected"]["category_slug"] == "home-kitchen"
     assert zepto_preview.json()["extraction"]["status"] == "restricted"
 
     # Link-only submission (no title passed) succeeds using URL slug & store fallback

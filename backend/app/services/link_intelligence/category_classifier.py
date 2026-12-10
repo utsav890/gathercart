@@ -3,7 +3,7 @@ from typing import Dict, List, Optional, Tuple
 
 CATEGORY_KEYWORDS: List[Tuple[str, str, List[str]]] = [
     ("electronics", "Electronics", ["laptop", "phone", "smartphone", "earbuds", "headphones", "speaker", "charger", "power bank", "usb", "keyboard", "mouse", "monitor", "tv", "camera", "smartwatch", "tablet", "ssd", "router", "bluetooth"]),
-    ("home-kitchen", "Home and Kitchen", ["kettle", "mixer", "blender", "cooker", "pan", "cookware", "mug", "bottle", "lamp", "bedsheet", "towel", "curtain", "vacuum", "iron", "storage", "organizer", "kitchen", "air fryer", "toaster", "coffee maker"]),
+    ("home-kitchen", "Home and Kitchen", ["kettle", "mixer", "blender", "cooker", "pan", "cookware", "mug", "bottle", "lamp", "bedsheet", "towel", "curtain", "vacuum", "iron", "storage", "organizer", "kitchen", "air fryer", "toaster", "coffee maker", "dhoop", "agarbatti", "incense", "candle", "diya", "pooja"]),
     ("furniture", "Furniture", ["chair", "desk", "table", "sofa", "bed", "mattress", "wardrobe", "bookshelf", "cabinet", "stool", "recliner"]),
     ("fashion", "Fashion", ["shirt", "t-shirt", "jeans", "dress", "jacket", "hoodie", "kurta", "saree", "sneakers", "shoes", "sandals", "heels", "trousers", "skirt", "apparel", "clothing"]),
     ("beauty", "Beauty", ["lipstick", "serum", "foundation", "mascara", "eyeliner", "blush", "makeup", "perfume", "fragrance", "nail polish", "concealer", "highlighter"]),
