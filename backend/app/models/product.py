@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -31,6 +31,23 @@ class Product(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     tags: Mapped[str | None] = mapped_column(String(300), nullable=True)  # comma-separated tags
+    sku: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    gtin: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    variant: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    pack_size: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    extracted_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    extracted_currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    price_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    extraction_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    extraction_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    extraction_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    classification_method: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    classification_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    metadata_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    price_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_refresh_status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    last_refresh_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    metadata_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     category_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     is_removed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -53,7 +70,9 @@ class ProductLink(Base):
     product_id: Mapped[str] = mapped_column(String(36), ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     normalized_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    canonical_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     domain: Mapped[str] = mapped_column(String(255), nullable=False)
+    store_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     platform: Mapped[str] = mapped_column(String(80), default="Other", nullable=False)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_suspicious: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import SafeLinkModal from "../components/SafeLinkModal";
-import { MemoryRouter } from "react-router-dom";
+import SmartLinkPreview, { ExtractionProgressSteps } from "../components/SmartLinkPreview";
 
 describe("GatherCart UI Components", () => {
   it("renders ProductCard with community-reported price disclaimer and store badge", () => {
@@ -66,5 +67,40 @@ describe("GatherCart UI Components", () => {
     const anchor = screen.getByRole("link", { name: /Open bit\.ly/i });
     expect(anchor).toHaveAttribute("rel", "noopener noreferrer");
     expect(anchor).toHaveAttribute("target", "_blank");
+  });
+
+  it("renders SmartLinkPreview and ExtractionProgressSteps with manual fallback notice", () => {
+    const preview = {
+      store: { store_name: "Amazon" },
+      extraction: {
+        status: "restricted",
+        failure_reason: "Amazon restricts automated metadata retrieval; enter or verify details manually.",
+        checked_at: new Date().toISOString(),
+      },
+      detected: {
+        title: null,
+        image_url: null,
+        category_slug: "other",
+        price: null,
+      },
+    };
+    const form = {
+      title: "User Edited Kettle",
+      brand: "Pigeon",
+      platform: "Amazon",
+      observed_price: "799",
+      currency: "INR",
+    };
+
+    render(
+      <>
+        <ExtractionProgressSteps analyzing={false} preview={preview} />
+        <SmartLinkPreview preview={preview} form={form} />
+      </>
+    );
+
+    expect(screen.getByText("Manual completion ready")).toBeInTheDocument();
+    expect(screen.getByText("User Edited Kettle")).toBeInTheDocument();
+    expect(screen.getByText("₹799")).toBeInTheDocument();
   });
 });

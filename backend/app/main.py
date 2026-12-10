@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.routes import auth, cart, collections, lists, media, moderation, products, social
+from app.api.routes import auth, cart, collections, link_preview, lists, media, moderation, products, social
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine, get_db
 from app.services.seed import ensure_default_categories
@@ -71,3 +71,4 @@ app.include_router(cart.router, prefix=api_prefix)
 app.include_router(lists.router, prefix=api_prefix)
 app.include_router(moderation.router, prefix=api_prefix)
 app.include_router(media.router, prefix=api_prefix)
+app.include_router(link_preview.router, prefix=api_prefix)

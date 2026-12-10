@@ -4,14 +4,20 @@ from sqlalchemy.orm import Session
 from app.models.product import Category
 
 DEFAULT_CATEGORIES = [
-    ("Electronics & Gadgets", "electronics-gadgets", "cpu"),
-    ("Home & Kitchen", "home-kitchen", "home"),
-    ("Fashion & Apparel", "fashion-apparel", "shirt"),
-    ("Groceries & Essentials", "groceries-essentials", "shopping-basket"),
-    ("Beauty & Personal Care", "beauty-personal-care", "sparkles"),
-    ("Books & Stationery", "books-stationery", "book-open"),
-    ("Sports & Outdoors", "sports-outdoors", "compass"),
-    ("Dorm & Hostel", "dorm-hostel", "lamp"),
+    ("Electronics", "electronics", "cpu"),
+    ("Fashion", "fashion", "shirt"),
+    ("Beauty", "beauty", "sparkles"),
+    ("Personal Care", "personal-care", "heart"),
+    ("Grocery", "grocery", "shopping-basket"),
+    ("Food and Beverages", "food-beverages", "coffee"),
+    ("Home and Kitchen", "home-kitchen", "home"),
+    ("Furniture", "furniture", "armchair"),
+    ("Books", "books", "book-open"),
+    ("Sports and Fitness", "sports-fitness", "dumbbell"),
+    ("Toys and Games", "toys-games", "gamepad-2"),
+    ("Automotive", "automotive", "car"),
+    ("Accessories", "accessories", "watch"),
+    ("Other", "other", "tag"),
 ]
 
 

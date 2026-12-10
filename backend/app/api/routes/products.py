@@ -22,14 +22,20 @@ from app.models import (
 )
 from app.schemas.product import (
     CategoryOut,
+    CheckDuplicateRequest,
     DuplicateCheckResponse,
     PriceReportCreate,
     PriceReportOut,
     ProductDetailOut,
     ProductSubmitRequest,
     ProductSummaryOut,
+    ProductUpdateRequest,
 )
 from app.schemas.social import CommentCreateRequest, CommentOut
+from app.services.link_intelligence.duplicate_detector import detect_duplicate_product
+from app.services.link_intelligence.metadata_extractor import extract_metadata_from_html, fetch_public_html
+from app.services.link_intelligence.store_detector import detect_store
+from app.services.link_intelligence.url_validator import UnsafeUrlError, validate_product_url
 from app.services.notifications import create_notification
 from app.services.serializers import build_comment_tree, build_product_detail, build_product_summary
 
@@ -125,7 +131,9 @@ def submit_product(
         if cat:
             category_id = cat.id
 
-    platform_name = (payload.platform or "").strip() or analyzed.inferred_platform or "Other"
+    store_info = detect_store(analyzed.domain)
+    platform_name = (payload.platform or "").strip() or store_info.store_name or analyzed.inferred_platform or "Other"
+    now = datetime.now(timezone.utc)
 
     product = Product(
         title=payload.title.strip(),
@@ -133,6 +141,20 @@ def submit_product(
         description=payload.description.strip() if payload.description else None,
         image_url=payload.image_url.strip() if payload.image_url else None,
         tags=payload.tags.strip() if payload.tags else None,
+        sku=payload.sku.strip() if payload.sku else None,
+        gtin=payload.gtin.strip() if payload.gtin else None,
+        variant=payload.variant.strip() if payload.variant else None,
+        pack_size=payload.pack_size.strip() if payload.pack_size else None,
+        extracted_price=payload.extracted_price,
+        extracted_currency=payload.extracted_currency.upper() if payload.extracted_currency else None,
+        price_type=payload.price_type,
+        extraction_source=payload.extraction_source,
+        extraction_status=payload.extraction_status,
+        extraction_confidence=payload.extraction_confidence,
+        classification_method=payload.classification_method,
+        classification_confidence=payload.classification_confidence,
+        metadata_checked_at=now if payload.extraction_status else None,
+        price_observed_at=now if (payload.observed_price is not None or payload.extracted_price is not None) else None,
         category_id=category_id,
         created_by=current_user.id,
     )
@@ -143,15 +165,15 @@ def submit_product(
         product_id=product.id,
         url=analyzed.url,
         normalized_url=analyzed.normalized_url,
+        canonical_url=analyzed.normalized_url,
         domain=analyzed.domain,
+        store_id=store_info.store_id,
         platform=platform_name,
         is_primary=True,
         is_suspicious=analyzed.is_suspicious,
         warning_reason=analyzed.warning_reason,
     )
     db.add(link)
-
-    now = datetime.now(timezone.utc)
     if payload.observed_price is not None:
         price_report = PriceReport(
             product_id=product.id,
@@ -440,3 +462,143 @@ def add_product_comment(
     db.commit()
     db.refresh(comment)
     return build_comment_tree(db, [comment])[0]
+
+
+@router.post("/check-duplicate")
+def check_duplicate_endpoint(
+    payload: CheckDuplicateRequest,
+    viewer: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    canonical_url = None
+    if payload.url:
+        try:
+            validated = validate_product_url(payload.url, require_https=False, resolve_dns=False)
+            canonical_url = validated.canonical_url
+        except UnsafeUrlError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    dup = detect_duplicate_product(
+        db,
+        canonical_url=canonical_url,
+        original_url=payload.url,
+        gtin=payload.gtin,
+        brand=payload.brand,
+        title=payload.title,
+        variant=payload.variant,
+    )
+    return {
+        "exists": dup.exists,
+        "match_type": dup.match_type,
+        "existing_product": build_product_summary(db, dup.product, viewer.id if viewer else None)
+        if dup.product
+        else None,
+    }
+
+
+@router.patch("/{product_id}", response_model=ProductDetailOut)
+def update_product(
+    product_id: str,
+    payload: ProductUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, product_id)
+    if not product or product.is_removed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
+    if product.created_by != current_user.id and current_user.role not in {"admin", "moderator"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the contributor can edit this product.")
+
+    if payload.image_url is not None and payload.image_url.strip():
+        try:
+            validate_product_url(payload.image_url.strip(), require_https=False, resolve_dns=False)
+        except UnsafeUrlError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    if payload.title is not None:
+        product.title = payload.title.strip()
+    if payload.brand is not None:
+        product.brand = payload.brand.strip() or None
+    if payload.description is not None:
+        product.description = payload.description.strip() or None
+    if payload.image_url is not None:
+        product.image_url = payload.image_url.strip() or None
+    if payload.tags is not None:
+        product.tags = payload.tags.strip() or None
+    if payload.sku is not None:
+        product.sku = payload.sku.strip() or None
+    if payload.gtin is not None:
+        product.gtin = payload.gtin.strip() or None
+    if payload.variant is not None:
+        product.variant = payload.variant.strip() or None
+    if payload.pack_size is not None:
+        product.pack_size = payload.pack_size.strip() or None
+    if payload.category_slug is not None:
+        cat = db.scalar(select(Category).where(Category.slug == payload.category_slug))
+        if cat:
+            product.category_id = cat.id
+
+    product.metadata_version += 1
+    db.commit()
+    db.refresh(product)
+    return build_product_detail(db, product, current_user.id)
+
+
+@router.post("/{product_id}/refresh-metadata", response_model=ProductDetailOut)
+def refresh_product_metadata(
+    product_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(rate_limit_action("refresh_metadata", limit=10, window_seconds=60)),
+):
+    product = db.get(Product, product_id)
+    if not product or product.is_removed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
+    if product.created_by != current_user.id and current_user.role not in {"admin", "moderator"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied.")
+
+    link = db.scalar(
+        select(ProductLink)
+        .where(ProductLink.product_id == product.id, ProductLink.is_removed.is_(False))
+        .order_by(ProductLink.is_primary.desc())
+    )
+    if not link:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active product link.")
+
+    now = datetime.now(timezone.utc)
+    product.metadata_checked_at = now
+    store = detect_store(link.domain)
+
+    if store.extraction_support_status == "restricted_manual_fallback" or link.is_suspicious:
+        product.last_refresh_status = "restricted"
+        product.last_refresh_reason = store.limitation_note or link.warning_reason or "Automated refresh not permitted."
+        db.commit()
+        db.refresh(product)
+        return build_product_detail(db, product, current_user.id)
+
+    try:
+        html_text, final_url = fetch_public_html(link.url, resolve_dns=True)
+        meta = extract_metadata_from_html(html_text, final_url)
+        if meta.title:
+            product.title = meta.title
+        if meta.description:
+            product.description = meta.description
+        if meta.image_url:
+            product.image_url = meta.image_url
+        if meta.price and meta.price.amount is not None:
+            product.extracted_price = meta.price.amount
+            product.extracted_currency = meta.price.currency
+            product.price_type = meta.price.price_type
+            product.price_observed_at = now
+        product.extraction_source = meta.extraction_source
+        product.extraction_status = meta.status
+        product.last_refresh_status = "refreshed"
+        product.last_refresh_reason = None
+        product.metadata_version += 1
+    except Exception as exc:
+        product.last_refresh_status = "failed"
+        product.last_refresh_reason = str(exc)[:280]
+
+    db.commit()
+    db.refresh(product)
+    return build_product_detail(db, product, current_user.id)

@@ -60,6 +60,43 @@ class ProductSubmitRequest(BaseModel):
     location_pin: Optional[str] = Field(default=None, max_length=80)
     share_to_feed: bool = True
     caption: Optional[str] = Field(default=None, max_length=1000)
+    sku: Optional[str] = Field(default=None, max_length=80)
+    gtin: Optional[str] = Field(default=None, max_length=40)
+    variant: Optional[str] = Field(default=None, max_length=100)
+    pack_size: Optional[str] = Field(default=None, max_length=80)
+    extracted_price: Optional[Decimal] = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    extracted_currency: Optional[str] = Field(default=None, max_length=10)
+    price_type: Optional[str] = Field(default=None, max_length=40)
+    extraction_source: Optional[str] = Field(default=None, max_length=40)
+    extraction_status: Optional[str] = Field(default=None, max_length=40)
+    extraction_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    classification_method: Optional[str] = Field(default=None, max_length=40)
+    classification_confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+
+
+class ProductUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    brand: Optional[str] = Field(default=None, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    image_url: Optional[str] = Field(default=None, max_length=2048)
+    category_slug: Optional[str] = Field(default=None, max_length=80)
+    tags: Optional[str] = Field(default=None, max_length=300)
+    sku: Optional[str] = Field(default=None, max_length=80)
+    gtin: Optional[str] = Field(default=None, max_length=40)
+    variant: Optional[str] = Field(default=None, max_length=100)
+    pack_size: Optional[str] = Field(default=None, max_length=80)
+
+
+class LinkPreviewRequest(BaseModel):
+    url: str = Field(min_length=4, max_length=2048)
+
+
+class CheckDuplicateRequest(BaseModel):
+    url: Optional[str] = Field(default=None, max_length=2048)
+    gtin: Optional[str] = Field(default=None, max_length=40)
+    brand: Optional[str] = Field(default=None, max_length=100)
+    title: Optional[str] = Field(default=None, max_length=200)
+    variant: Optional[str] = Field(default=None, max_length=100)
 
 
 class ProductSummaryOut(BaseModel):
@@ -88,6 +125,23 @@ class ProductSummaryOut(BaseModel):
 
 
 class ProductDetailOut(ProductSummaryOut):
+    sku: Optional[str] = None
+    gtin: Optional[str] = None
+    variant: Optional[str] = None
+    pack_size: Optional[str] = None
+    extracted_price: Optional[Decimal] = None
+    extracted_currency: Optional[str] = None
+    price_type: Optional[str] = None
+    extraction_source: Optional[str] = None
+    extraction_status: Optional[str] = None
+    extraction_confidence: Optional[float] = None
+    classification_method: Optional[str] = None
+    classification_confidence: Optional[float] = None
+    metadata_checked_at: Optional[datetime] = None
+    price_observed_at: Optional[datetime] = None
+    last_refresh_status: Optional[str] = None
+    last_refresh_reason: Optional[str] = None
+    metadata_version: int = 1
     links: List[ProductLinkOut] = []
     price_reports: List[PriceReportOut] = []
 

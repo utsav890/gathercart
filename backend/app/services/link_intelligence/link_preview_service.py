@@ -1,0 +1,148 @@
+from datetime import datetime, timezone
+from typing import Dict, Optional
+
+from sqlalchemy.orm import Session
+
+from app.services.link_intelligence.category_classifier import classify_product_category
+from app.services.link_intelligence.duplicate_detector import detect_duplicate_product
+from app.services.link_intelligence.metadata_extractor import (
+    ExtractedMetadata,
+    extract_metadata_from_html,
+    fetch_public_html,
+)
+from app.services.link_intelligence.store_detector import StoreInfo, detect_store
+from app.services.link_intelligence.url_validator import ValidatedLink, validate_product_url
+from app.services.serializers import build_product_summary
+
+
+def generate_link_preview(
+    db: Session,
+    *,
+    raw_url: str,
+    viewer_id: Optional[str] = None,
+    resolve_dns: bool = False,
+    allow_network_fetch: bool = True,
+) -> dict:
+    """Run full Smart Link Intelligence pipeline for a pasted URL without auto-publishing."""
+    validated: ValidatedLink = validate_product_url(
+        raw_url, require_https=False, resolve_dns=resolve_dns
+    )
+    store: StoreInfo = detect_store(validated.domain)
+    now = datetime.now(timezone.utc)
+
+    meta = ExtractedMetadata()
+    should_fetch = (
+        allow_network_fetch
+        and store.extraction_support_status != "restricted_manual_fallback"
+        and not validated.is_suspicious
+    )
+
+    if not allow_network_fetch:
+        meta.status = "unavailable"
+        meta.failure_reason = "Network fetch disabled."
+    elif store.extraction_support_status == "restricted_manual_fallback":
+        meta.status = "restricted"
+        meta.failure_reason = store.limitation_note
+    elif validated.is_suspicious:
+        meta.status = "restricted"
+        meta.failure_reason = validated.warning_reason
+    else:
+        try:
+            html_text, final_url = fetch_public_html(validated.original_url, resolve_dns=resolve_dns)
+            meta = extract_metadata_from_html(html_text, final_url)
+        except PermissionError as exc:
+            meta.status = "restricted"
+            meta.failure_reason = str(exc)
+        except Exception as exc:
+            meta.status = "error"
+            meta.failure_reason = str(exc)
+
+    classification = classify_product_category(
+        title=meta.title,
+        description=meta.description,
+        raw_category=meta.raw_category,
+        brand=meta.brand,
+    )
+
+    dup = detect_duplicate_product(
+        db,
+        canonical_url=validated.canonical_url,
+        original_url=validated.original_url,
+        gtin=meta.gtin,
+        brand=meta.brand,
+        title=meta.title,
+        variant=meta.variant,
+    )
+
+    price_amount = meta.price.amount if meta.price else None
+    price_currency = meta.price.currency if meta.price else None
+    price_type = meta.price.price_type if meta.price else "unknown"
+    price_source = meta.price.extraction_source if meta.price else "unavailable"
+    price_verification = meta.price.verification_status if meta.price else "unknown"
+
+    field_statuses: Dict[str, str] = {
+        "store": "auto_detected" if store.store_id != "other" else "needs_review",
+        "title": "auto_detected" if meta.title else "unavailable",
+        "description": "auto_detected" if meta.description else "unavailable",
+        "brand": "auto_detected" if meta.brand else "unavailable",
+        "image_url": "auto_detected" if meta.image_url else "unavailable",
+        "category": "auto_detected" if classification.category_slug != "other" else "needs_review",
+        "price": "auto_detected" if price_amount is not None else "unavailable",
+        "variant": "auto_detected" if meta.variant else "unavailable",
+        "pack_size": "auto_detected" if meta.pack_size else "unavailable",
+    }
+
+    return {
+        "original_url": validated.original_url,
+        "canonical_url": validated.canonical_url,
+        "domain": validated.domain,
+        "is_suspicious": validated.is_suspicious,
+        "warning_reason": validated.warning_reason,
+        "store": {
+            "store_id": store.store_id,
+            "store_name": store.store_name,
+            "canonical_domain": store.canonical_domain,
+            "logo_ref": store.logo_ref,
+            "extraction_support_status": store.extraction_support_status,
+            "capabilities": store.capabilities,
+            "limitation_note": store.limitation_note,
+        },
+        "extraction": {
+            "status": meta.status,
+            "source": meta.extraction_source,
+            "failure_reason": meta.failure_reason,
+            "checked_at": now,
+        },
+        "detected": {
+            "title": meta.title,
+            "description": meta.description,
+            "brand": meta.brand,
+            "image_url": meta.image_url,
+            "category_slug": classification.category_slug,
+            "category_name": classification.category_name,
+            "classification_method": classification.method,
+            "classification_confidence": classification.confidence,
+            "sku": meta.sku,
+            "gtin": meta.gtin,
+            "variant": meta.variant,
+            "pack_size": meta.pack_size,
+            "price": price_amount,
+            "currency": price_currency,
+            "price_type": price_type,
+            "price_source": price_source,
+            "price_verification_status": price_verification,
+            "price_disclaimer": (
+                "Structured metadata price — not independently verified."
+                if price_amount is not None
+                else "No structured price detected — enter observed price manually if known."
+            ),
+        },
+        "field_statuses": field_statuses,
+        "duplicate": {
+            "exists": dup.exists,
+            "match_type": dup.match_type,
+            "existing_product": build_product_summary(db, dup.product, viewer_id)
+            if dup.product
+            else None,
+        },
+    }

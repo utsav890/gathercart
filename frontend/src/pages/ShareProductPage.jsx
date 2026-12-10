@@ -1,17 +1,36 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Link2, ShieldCheck, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Link2, Sparkles, Upload } from "lucide-react";
 import api from "../api/client";
+import SmartLinkPreview, {
+  ExtractionProgressSteps,
+  FieldStatusBadge,
+} from "../components/SmartLinkPreview";
 import { useAuth } from "../context/AuthContext";
 
-const PLATFORMS = ["Amazon", "Flipkart", "Zepto", "Blinkit", "Myntra", "Nykaa", "Meesho", "IKEA", "Other"];
+const PLATFORMS = [
+  "Amazon",
+  "Flipkart",
+  "Myntra",
+  "Ajio",
+  "Meesho",
+  "Nykaa",
+  "Croma",
+  "Reliance Digital",
+  "Zepto",
+  "Swiggy Instamart",
+  "IKEA",
+  "Other Store",
+];
 
 export default function ShareProductPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [categories, setCategories] = useState([]);
-  const [urlCheck, setUrlCheck] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
   const [urlError, setUrlError] = useState("");
+  const [fieldStatuses, setFieldStatuses] = useState({});
   const [form, setForm] = useState({
     url: "",
     title: "",
@@ -19,6 +38,8 @@ export default function ShareProductPage() {
     category_slug: "",
     platform: "",
     image_url: "",
+    variant: "",
+    pack_size: "",
     observed_price: "",
     currency: "INR",
     location_pin: "",
@@ -31,25 +52,6 @@ export default function ShareProductPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState("");
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingImage(true);
-    setError("");
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await api.post("/media/upload?visibility=public", fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setForm((prev) => ({ ...prev, image_url: res.data.url }));
-    } catch (err) {
-      setError(err.response?.data?.detail || "Image upload failed. You can paste an image URL instead.");
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
   useEffect(() => {
     api.get("/products/categories").then((res) => setCategories(res.data)).catch(() => {});
   }, []);
@@ -57,14 +59,14 @@ export default function ShareProductPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-lg rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm">
-        <h1 className="font-display text-xl font-bold text-stone-900">Sign in to share products</h1>
+        <h1 className="font-display text-xl font-bold text-[#252821]">Sign in to share products</h1>
         <p className="mt-2 text-sm text-stone-500">
-          Create a free account to share product links, report prices, and collaborate with friends.
+          Create a free account to analyze product links, report prices, and share finds with friends.
         </p>
         <div className="mt-5 flex justify-center gap-3">
           <Link
             to="/login"
-            className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900"
+            className="rounded-xl bg-[#075B46] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#064837]"
           >
             Sign in
           </Link>
@@ -79,18 +81,63 @@ export default function ShareProductPage() {
     );
   }
 
-  const handleCheckUrl = async () => {
-    if (!form.url.trim()) return;
+  const updateField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setFieldStatuses((prev) => ({
+      ...prev,
+      [key]: value ? "user_entered" : "unavailable",
+    }));
+  };
+
+  const handleAnalyzeUrl = async () => {
+    const raw = form.url.trim();
+    if (!raw) return;
+    setAnalyzing(true);
     setUrlError("");
-    setUrlCheck(null);
     try {
-      const res = await api.get("/products/check-url", { params: { url: form.url.trim() } });
-      setUrlCheck(res.data);
-      if (res.data.inferred_platform && !form.platform) {
-        setForm((prev) => ({ ...prev, platform: res.data.inferred_platform }));
-      }
+      const res = await api.post("/link-preview", { url: raw });
+      const data = res.data;
+      setPreview(data);
+      setFieldStatuses(data.field_statuses || {});
+
+      const det = data.detected || {};
+      setForm((prev) => ({
+        ...prev,
+        title: det.title || prev.title,
+        brand: det.brand || prev.brand,
+        description: det.description || prev.description,
+        image_url: det.image_url || prev.image_url,
+        category_slug: det.category_slug || prev.category_slug,
+        platform: data.store?.store_name || prev.platform,
+        variant: det.variant || prev.variant,
+        pack_size: det.pack_size || prev.pack_size,
+        observed_price: det.price ? String(det.price) : prev.observed_price,
+        currency: det.currency || prev.currency,
+      }));
     } catch (err) {
-      setUrlError(err.response?.data?.detail || "Invalid product URL.");
+      setPreview(null);
+      setUrlError(err.response?.data?.detail || "Could not validate or analyze this URL.");
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api.post("/media/upload?visibility=public", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      updateField("image_url", res.data.url);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Image upload failed. You can paste an image URL instead.");
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -106,6 +153,17 @@ export default function ShareProductPage() {
         category_slug: form.category_slug || null,
         platform: form.platform || null,
         image_url: form.image_url.trim() || null,
+        variant: form.variant.trim() || null,
+        pack_size: form.pack_size.trim() || null,
+        sku: preview?.detected?.sku || null,
+        gtin: preview?.detected?.gtin || null,
+        extracted_price: preview?.detected?.price || null,
+        extracted_currency: preview?.detected?.currency || null,
+        price_type: preview?.detected?.price_type || null,
+        extraction_source: preview?.extraction?.source || null,
+        extraction_status: preview?.extraction?.status || null,
+        classification_method: preview?.detected?.classification_method || null,
+        classification_confidence: preview?.detected?.classification_confidence || null,
         observed_price: form.observed_price ? Number(form.observed_price) : null,
         currency: form.currency,
         location_pin: form.location_pin.trim() || null,
@@ -118,27 +176,33 @@ export default function ShareProductPage() {
       navigate(`/products/${res.data.id}`);
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(typeof detail === "string" ? detail : detail?.message || "Could not submit product.");
+      setError(typeof detail === "string" ? detail : detail?.message || "Could not publish product.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="font-display text-2xl font-bold text-stone-900">Share a Product Find</h1>
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#075B46]">
+          <Sparkles className="h-4 w-4" />
+          <span>Smart Product Link Intelligence</span>
+        </div>
+        <h1 className="mt-1 font-display text-2xl font-bold text-[#252821]">
+          Share a Product Find
+        </h1>
         <p className="mt-1 text-sm text-stone-500">
-          Paste a shopping link and add helpful details for friends. Price entry is optional.
+          Paste any shopping link to auto-detect store, title, image, category, and permitted price metadata. Review or edit any field before publishing.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-          {/* Product URL + Safety & Duplicate Check */}
+          {/* URL Input */}
           <div>
-            <label className="block text-xs font-semibold text-stone-700">
+            <label className="block text-xs font-semibold text-[#252821]">
               Product URL * (https:// or http://)
             </label>
-            <div className="mt-1 flex gap-2">
+            <div className="mt-1 flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Link2 className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
                 <input
@@ -146,93 +210,93 @@ export default function ShareProductPage() {
                   required
                   value={form.url}
                   onChange={(e) => setForm({ ...form, url: e.target.value })}
-                  onBlur={handleCheckUrl}
-                  placeholder="https://www.amazon.in/dp/..."
-                  className="w-full rounded-xl border border-stone-200 py-2.5 pl-10 pr-3 text-sm focus:border-emerald-700 focus:outline-none"
+                  onBlur={() => form.url.trim() && !preview && handleAnalyzeUrl()}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-stone-200 py-2.5 pl-10 pr-3 text-sm focus:border-[#075B46] focus:outline-none"
                 />
               </div>
               <button
                 type="button"
-                onClick={handleCheckUrl}
-                className="rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                disabled={analyzing || !form.url.trim()}
+                onClick={handleAnalyzeUrl}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#075B46] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#064837] disabled:opacity-50"
               >
-                Verify URL
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{analyzing ? "Detecting..." : "Detect Details"}</span>
               </button>
             </div>
-
-            {urlError && (
-              <p className="mt-1.5 text-xs text-rose-600">{urlError}</p>
-            )}
-
-            {urlCheck && (
-              <div className="mt-2 space-y-2">
-                {urlCheck.exists && urlCheck.existing_product ? (
-                  <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                      <span>
-                        Already shared: <strong>{urlCheck.existing_product.title}</strong>
-                      </span>
-                    </div>
-                    <Link
-                      to={`/products/${urlCheck.existing_product.id}`}
-                      className="font-semibold text-emerald-800 underline"
-                    >
-                      View existing
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
-                    {urlCheck.is_suspicious ? (
-                      <>
-                        <AlertTriangle className="h-4 w-4 text-amber-600" />
-                        <span>{urlCheck.warning_reason}</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                        <span>
-                          Valid link on <strong>{urlCheck.domain}</strong>
-                          {urlCheck.inferred_platform ? ` (${urlCheck.inferred_platform})` : ""}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {urlError && <p className="mt-1.5 text-xs text-rose-600">{urlError}</p>}
           </div>
 
+          {/* Progressive Detection Status */}
+          <ExtractionProgressSteps analyzing={analyzing} preview={preview} />
+
+          {/* Duplicate Detection Banner */}
+          {preview?.duplicate?.exists && preview.duplicate.existing_product && (
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-center">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div>
+                  <p className="font-bold">
+                    Similar product already shared ({preview.duplicate.match_type})
+                  </p>
+                  <p className="mt-0.5 text-amber-900">
+                    "{preview.duplicate.existing_product.title}" — Consider adding a price report or comment on the existing entry instead of creating a duplicate.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to={`/products/${preview.duplicate.existing_product.id}`}
+                className="shrink-0 rounded-xl bg-amber-800 px-3.5 py-2 text-center font-semibold text-white hover:bg-amber-900"
+              >
+                View Existing
+              </Link>
+            </div>
+          )}
+
+          {/* Live Preview Card */}
+          <SmartLinkPreview preview={preview} form={form} />
+
+          {/* Editable Product Fields */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-stone-700">Product Name *</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Product Name *</label>
+                {fieldStatuses.title && <FieldStatusBadge status={fieldStatuses.title} />}
+              </div>
               <input
                 type="text"
                 required
                 value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                onChange={(e) => updateField("title", e.target.value)}
                 placeholder="e.g. Stainless Steel Electric Kettle 1.5L"
-                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700">Brand</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Brand</label>
+                {fieldStatuses.brand && <FieldStatusBadge status={fieldStatuses.brand} />}
+              </div>
               <input
                 type="text"
                 value={form.brand}
-                onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                onChange={(e) => updateField("brand", e.target.value)}
                 placeholder="e.g. Pigeon, Sony"
-                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700">Shopping Platform</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Store / Platform</label>
+                {fieldStatuses.store && <FieldStatusBadge status={fieldStatuses.store} />}
+              </div>
               <select
                 value={form.platform}
-                onChange={(e) => setForm({ ...form, platform: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+                onChange={(e) => updateField("platform", e.target.value)}
+                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
               >
                 <option value="">Auto-detect or select</option>
                 {PLATFORMS.map((pl) => (
@@ -244,11 +308,14 @@ export default function ShareProductPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700">Category</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Category</label>
+                {fieldStatuses.category && <FieldStatusBadge status={fieldStatuses.category} />}
+              </div>
               <select
                 value={form.category_slug}
-                onChange={(e) => setForm({ ...form, category_slug: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+                onChange={(e) => updateField("category_slug", e.target.value)}
+                className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
               >
                 <option value="">Select category</option>
                 {categories.map((c) => (
@@ -260,18 +327,21 @@ export default function ShareProductPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700">
-                Product Image URL or Upload (optional)
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">
+                  Image URL or Upload
+                </label>
+                {fieldStatuses.image_url && <FieldStatusBadge status={fieldStatuses.image_url} />}
+              </div>
               <div className="mt-1 flex gap-2">
                 <input
                   type="url"
                   value={form.image_url}
-                  onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                  onChange={(e) => updateField("image_url", e.target.value)}
                   placeholder="https://... or upload"
-                  className="min-w-0 flex-1 rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
                 />
-                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100">
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-[#F8F6F0] px-3 py-2 text-xs font-semibold text-[#252821] hover:bg-stone-100">
                   <Upload className="h-3.5 w-3.5" />
                   <span>{uploadingImage ? "Uploading..." : "Upload"}</span>
                   <input
@@ -284,14 +354,45 @@ export default function ShareProductPage() {
                 </label>
               </div>
             </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Variant (optional)</label>
+                {fieldStatuses.variant && <FieldStatusBadge status={fieldStatuses.variant} />}
+              </div>
+              <input
+                type="text"
+                value={form.variant}
+                onChange={(e) => updateField("variant", e.target.value)}
+                placeholder="e.g. Matte Black, 256GB"
+                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#252821]">Pack Size (optional)</label>
+                {fieldStatuses.pack_size && <FieldStatusBadge status={fieldStatuses.pack_size} />}
+              </div>
+              <input
+                type="text"
+                value={form.pack_size}
+                onChange={(e) => updateField("pack_size", e.target.value)}
+                placeholder="e.g. 500 ml, Pack of 2"
+                className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
+              />
+            </div>
           </div>
 
-          {/* Optional Observed Price */}
-          <div className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-stone-600">
-                Observed Price (Optional)
-              </h2>
+          {/* Price Section */}
+          <div className="rounded-2xl border border-stone-200 bg-[#F8F6F0] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[#252821]">
+                  Observed Price (Optional)
+                </h2>
+                {fieldStatuses.price && <FieldStatusBadge status={fieldStatuses.price} />}
+              </div>
               <span className="text-[11px] text-stone-500">
                 Community reported — not independently verified.
               </span>
@@ -304,9 +405,9 @@ export default function ShareProductPage() {
                   min="0.01"
                   step="0.01"
                   value={form.observed_price}
-                  onChange={(e) => setForm({ ...form, observed_price: e.target.value })}
+                  onChange={(e) => updateField("observed_price", e.target.value)}
                   placeholder="e.g. 799"
-                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-[#075B46] focus:outline-none"
                 />
               </div>
               <div>
@@ -314,11 +415,12 @@ export default function ShareProductPage() {
                 <select
                   value={form.currency}
                   onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-[#075B46] focus:outline-none"
                 >
                   <option value="INR">INR (₹)</option>
                   <option value="USD">USD ($)</option>
                   <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
                 </select>
               </div>
               <div>
@@ -328,27 +430,30 @@ export default function ShareProductPage() {
                   value={form.location_pin}
                   onChange={(e) => setForm({ ...form, location_pin: e.target.value })}
                   placeholder="e.g. 560001"
-                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-[#075B46] focus:outline-none"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700">
-              Why do you recommend it? / Description
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-[#252821]">
+                Description / Recommendation
+              </label>
+              {fieldStatuses.description && <FieldStatusBadge status={fieldStatuses.description} />}
+            </div>
             <textarea
               rows={3}
               value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              onChange={(e) => updateField("description", e.target.value)}
               placeholder="Share what makes this product useful..."
-              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700">
+            <label className="block text-xs font-semibold text-[#252821]">
               Tags (comma-separated)
             </label>
             <input
@@ -356,16 +461,16 @@ export default function ShareProductPage() {
               value={form.tags}
               onChange={(e) => setForm({ ...form, tags: e.target.value })}
               placeholder="hostel, budget, kitchen"
-              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none"
+              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-[#075B46] focus:outline-none"
             />
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm text-stone-700">
+          <label className="flex items-center gap-2.5 text-sm text-[#252821]">
             <input
               type="checkbox"
               checked={form.share_to_feed}
               onChange={(e) => setForm({ ...form, share_to_feed: e.target.checked })}
-              className="h-4 w-4 rounded border-stone-300 text-emerald-800 focus:ring-emerald-700"
+              className="h-4 w-4 rounded border-stone-300 text-[#075B46] focus:ring-[#075B46]"
             />
             <span>Also post this find to the community feed</span>
           </label>
@@ -379,10 +484,10 @@ export default function ShareProductPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-800 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#075B46] py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#064837] disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4" />
-            <span>{submitting ? "Sharing product..." : "Publish Product Find"}</span>
+            <span>{submitting ? "Publishing..." : "Publish Product"}</span>
           </button>
         </form>
       </div>

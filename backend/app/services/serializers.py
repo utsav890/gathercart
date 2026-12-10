@@ -202,6 +202,23 @@ def build_product_detail(
 
     return ProductDetailOut(
         **summary.model_dump(),
+        sku=product.sku,
+        gtin=product.gtin,
+        variant=product.variant,
+        pack_size=product.pack_size,
+        extracted_price=product.extracted_price,
+        extracted_currency=product.extracted_currency,
+        price_type=product.price_type,
+        extraction_source=product.extraction_source,
+        extraction_status=product.extraction_status,
+        extraction_confidence=product.extraction_confidence,
+        classification_method=product.classification_method,
+        classification_confidence=product.classification_confidence,
+        metadata_checked_at=product.metadata_checked_at,
+        price_observed_at=product.price_observed_at,
+        last_refresh_status=product.last_refresh_status,
+        last_refresh_reason=product.last_refresh_reason,
+        metadata_version=product.metadata_version,
         links=[
             ProductLinkOut(
                 id=l.id,
