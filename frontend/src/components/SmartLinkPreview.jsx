@@ -15,7 +15,7 @@ const STATUS_STYLES = {
     cls: "bg-amber-50 text-amber-800 border-amber-200",
   },
   unavailable: {
-    label: "Unavailable",
+    label: "Not available",
     cls: "bg-stone-100 text-stone-500 border-stone-200",
   },
 };
@@ -160,6 +160,11 @@ export default function SmartLinkPreview({ preview, form }) {
               {form.pack_size && (
                 <span className="rounded-full bg-[#F8F6F0] px-2.5 py-0.5 text-[11px] font-medium text-[#252821]">
                   {form.pack_size}
+                </span>
+              )}
+              {preview?.detected?.availability && (
+                <span className="rounded-full bg-[#E8EFE9] px-2.5 py-0.5 text-[11px] font-semibold text-[#075B46]">
+                  {preview.detected.availability}
                 </span>
               )}
             </div>

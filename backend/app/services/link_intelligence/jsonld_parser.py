@@ -72,6 +72,18 @@ def parse_jsonld_product(html: str) -> Dict[str, Any]:
         elif isinstance(offers, list):
             offer_list = [o for o in offers if isinstance(o, dict)]
 
+        # Flatten priceSpecification into offer dict if present
+        expanded_offers: List[Dict[str, Any]] = []
+        for o in offer_list:
+            expanded_offers.append(o)
+            ps = o.get("priceSpecification")
+            if isinstance(ps, dict):
+                expanded_offers.append({**ps, "availability": o.get("availability")})
+            elif isinstance(ps, list):
+                for item in ps:
+                    if isinstance(item, dict):
+                        expanded_offers.append({**item, "availability": o.get("availability")})
+
         gtin = (
             node.get("gtin13")
             or node.get("gtin12")
@@ -91,7 +103,7 @@ def parse_jsonld_product(html: str) -> Dict[str, Any]:
             if (node.get("size") or node.get("color"))
             else None,
             "images": _extract_images(node.get("image")),
-            "offers": offer_list,
+            "offers": expanded_offers,
         }
 
     return {}

@@ -96,12 +96,42 @@ def test_dns_rebinding_protection():
 
 def test_store_detector_capabilities():
     amz = detect_store("amazon.in")
-    assert amz.store_name == "Amazon"
+    assert amz.store_name == "Amazon India"
     assert amz.extraction_support_status == "restricted_manual_fallback"
+
+    fm = detect_store("flipkart.com", "/minutes/dairy-bread/p/123")
+    assert fm.store_name == "Flipkart Minutes"
+
+    bb = detect_store("bigbasket.com")
+    assert bb.store_name == "BigBasket"
 
     other = detect_store("boutique-shop.example.com")
     assert other.store_name == "Other Store"
     assert other.extraction_support_status == "best_effort_public"
+
+
+def test_itemprop_and_next_data_extraction():
+    next_html = """
+    <!doctype html>
+    <html>
+    <head>
+      <link rel="image_src" href="https://cdn.example-store.com/dhoop.jpg" />
+      <meta itemprop="price" content="₹125.00" />
+      <meta itemprop="priceCurrency" content="INR" />
+      <script id="__NEXT_DATA__" type="application/json">
+      {"props":{"pageProps":{"product":{"productName":"Nirmal Wet Dhoop","brandName":"Nirmal","formattedPacksize":"30 Sticks"}}}}
+      </script>
+    </head>
+    <body></body>
+    </html>
+    """
+    meta = extract_metadata_from_html(next_html, "https://example-store.com/pn/dhoop")
+    assert meta.title == "Nirmal Wet Dhoop"
+    assert meta.brand == "Nirmal"
+    assert meta.pack_size == "30 Sticks"
+    assert meta.image_url == "https://cdn.example-store.com/dhoop.jpg"
+    assert str(meta.price.amount) == "125.00"
+    assert meta.price.currency == "INR"
 
 
 def test_jsonld_og_and_fallback_extraction():
@@ -203,7 +233,7 @@ def test_link_preview_duplicate_edit_and_refresh_api(client):
         json={"url": "https://www.amazon.in/dp/B09INTEL12"},
     )
     assert amz_preview.status_code == 200
-    assert amz_preview.json()["store"]["store_name"] == "Amazon"
+    assert amz_preview.json()["store"]["store_name"] == "Amazon India"
     assert amz_preview.json()["extraction"]["status"] == "restricted"
 
     # 2. Public HTML fixture via mocked fetch_public_html

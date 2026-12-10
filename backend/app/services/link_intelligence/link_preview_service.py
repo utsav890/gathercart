@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Dict, Optional
+from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
@@ -31,7 +32,7 @@ def generate_link_preview(
     validated: ValidatedLink = validate_product_url(
         raw_url, require_https=False, resolve_dns=resolve_dns
     )
-    store: StoreInfo = detect_store(validated.domain)
+    store: StoreInfo = detect_store(validated.domain, urlparse(validated.original_url).path)
     now = datetime.now(timezone.utc)
 
     meta = ExtractedMetadata()
@@ -150,11 +151,12 @@ def generate_link_preview(
             "currency": price_currency,
             "price_type": price_type,
             "price_source": price_source,
+            "availability": meta.price.availability if meta.price else None,
             "price_verification_status": price_verification,
             "price_disclaimer": (
                 "Structured metadata price — not independently verified."
                 if price_amount is not None
-                else "No structured price detected — enter observed price manually if known."
+                else "Not available — enter observed price manually if known."
             ),
         },
         "field_statuses": field_statuses,

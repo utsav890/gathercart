@@ -37,8 +37,13 @@ def _parse_decimal(value: Any) -> Optional[Decimal]:
         except InvalidOperation:
             return None
     if isinstance(value, str):
-        cleaned = re.sub(r"[,\s]", "", value.strip())
-        # Strictly match a plain numeric price (no percentages, no ranges, no EMI text)
+        s = value.strip()
+        # Reject EMI, monthly, discount, or range strings
+        if any(tok in s.lower() for tok in ("/mo", "emi", "%", "off", "save")):
+            return None
+        # Allow optional leading currency symbol/code in structured offer fields (e.g. "₹1,499.00")
+        s = re.sub(r"^(?:₹|\$|€|£|INR|USD|EUR|GBP|Rs\.?)\s*", "", s, flags=re.IGNORECASE)
+        cleaned = re.sub(r"[,\s]", "", s)
         if not re.match(r"^\d+(\.\d{1,2})?$", cleaned):
             return None
         try:
@@ -46,6 +51,19 @@ def _parse_decimal(value: Any) -> Optional[Decimal]:
             return d if d > 0 else None
         except InvalidOperation:
             return None
+    return None
+
+
+def _normalize_availability(raw: Optional[str]) -> Optional[str]:
+    if not raw or not isinstance(raw, str):
+        return None
+    low = raw.lower()
+    if "instock" in low or "in_stock" in low or "available" in low:
+        return "In Stock"
+    if "outofstock" in low or "out_of_stock" in low or "soldout" in low:
+        return "Out of Stock"
+    if "preorder" in low:
+        return "Pre-order"
     return None
 
 
@@ -69,7 +87,9 @@ def extract_structured_price(
 
     for offer in jsonld_offers or []:
         currency = _normalize_currency(offer.get("priceCurrency"))
-        availability = offer.get("availability") if isinstance(offer.get("availability"), str) else None
+        availability = _normalize_availability(
+            offer.get("availability") if isinstance(offer.get("availability"), str) else None
+        )
 
         amount = _parse_decimal(offer.get("price"))
         if amount is not None and currency:
@@ -97,8 +117,16 @@ def extract_structured_price(
                 extracted_at=now,
             )
 
-    og_amount_raw = og_meta.get("product:price:amount") or og_meta.get("og:price:amount")
-    og_curr_raw = og_meta.get("product:price:currency") or og_meta.get("og:price:currency")
+    og_amount_raw = (
+        og_meta.get("product:price:amount")
+        or og_meta.get("og:price:amount")
+        or og_meta.get("itemprop:price")
+    )
+    og_curr_raw = (
+        og_meta.get("product:price:currency")
+        or og_meta.get("og:price:currency")
+        or og_meta.get("itemprop:pricecurrency")
+    )
     og_amount = _parse_decimal(og_amount_raw)
     og_curr = _normalize_currency(og_curr_raw)
 
@@ -110,7 +138,7 @@ def extract_structured_price(
             extraction_source="opengraph_meta",
             verification_status="structured_metadata_unverified",
             confidence=0.7,
-            availability=None,
+            availability=_normalize_availability(og_meta.get("product:availability") or og_meta.get("itemprop:availability")),
             extracted_at=now,
         )
 

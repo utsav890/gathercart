@@ -23,12 +23,12 @@ class StoreInfo:
 STORE_REGISTRY: Dict[str, StoreInfo] = {
     "amazon.in": StoreInfo(
         store_id="amazon_in",
-        store_name="Amazon",
+        store_name="Amazon India",
         canonical_domain="amazon.in",
         logo_ref="amazon",
         extraction_support_status="restricted_manual_fallback",
         capabilities=["store_identification", "url_canonicalization", "manual_entry"],
-        limitation_note="Amazon restricts automated metadata retrieval; enter or verify details manually.",
+        limitation_note="Amazon India restricts automated metadata retrieval; enter or verify details manually.",
     ),
     "amazon.com": StoreInfo(
         store_id="amazon_com",
@@ -144,14 +144,43 @@ STORE_REGISTRY: Dict[str, StoreInfo] = {
         extraction_support_status="permitted_public_metadata",
         capabilities=["store_identification", "jsonld", "opengraph", "manual_entry"],
     ),
+    "bigbasket.com": StoreInfo(
+        store_id="bigbasket",
+        store_name="BigBasket",
+        canonical_domain="bigbasket.com",
+        logo_ref="bigbasket",
+        extraction_support_status="best_effort_public",
+        capabilities=["store_identification", "jsonld", "opengraph", "manual_entry"],
+        limitation_note="BigBasket pricing varies by city/PIN; verify observed price manually.",
+    ),
+    "jiomart.com": StoreInfo(
+        store_id="jiomart",
+        store_name="JioMart",
+        canonical_domain="jiomart.com",
+        logo_ref="jiomart",
+        extraction_support_status="best_effort_public",
+        capabilities=["store_identification", "jsonld", "opengraph", "manual_entry"],
+        limitation_note="JioMart pricing varies by delivery PIN; verify observed price manually.",
+    ),
 }
 
 
-def detect_store(domain: str) -> StoreInfo:
-    """Identify store metadata and extraction support status from canonical domain."""
+def detect_store(domain: str, path: str = "") -> StoreInfo:
+    """Identify store metadata and extraction support status from canonical domain and optional path."""
     clean = (domain or "").lower().strip()
     if clean.startswith("www."):
         clean = clean[4:]
+
+    if clean == "flipkart.com" and "/minutes" in (path or "").lower():
+        return StoreInfo(
+            store_id="flipkart_minutes",
+            store_name="Flipkart Minutes",
+            canonical_domain="flipkart.com",
+            logo_ref="flipkart",
+            extraction_support_status="restricted_manual_fallback",
+            capabilities=["store_identification", "url_canonicalization", "manual_entry"],
+            limitation_note="Flipkart Minutes uses location-gated availability; enter or verify details manually.",
+        )
 
     if clean in STORE_REGISTRY:
         return STORE_REGISTRY[clean]
