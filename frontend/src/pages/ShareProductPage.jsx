@@ -101,9 +101,10 @@ export default function ShareProductPage() {
       setFieldStatuses(data.field_statuses || {});
 
       const det = data.detected || {};
+      const storeName = data.store?.store_name || "Store";
       setForm((prev) => ({
         ...prev,
-        title: det.title || prev.title,
+        title: det.title || prev.title || `Shared ${storeName} Find`,
         brand: det.brand || prev.brand,
         description: det.description || prev.description,
         image_url: det.image_url || prev.image_url,

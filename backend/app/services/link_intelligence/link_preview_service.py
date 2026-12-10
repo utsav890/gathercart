@@ -10,6 +10,10 @@ from app.services.link_intelligence.metadata_extractor import (
     extract_metadata_from_html,
     fetch_public_html,
 )
+from app.services.link_intelligence.product_normalizer import (
+    extract_pack_size,
+    extract_title_from_url_slug,
+)
 from app.services.link_intelligence.store_detector import StoreInfo, detect_store
 from app.services.link_intelligence.url_validator import ValidatedLink, validate_product_url
 from app.services.serializers import build_product_summary
@@ -57,6 +61,16 @@ def generate_link_preview(
             meta.status = "error"
             meta.failure_reason = str(exc)
 
+    # Fallback: infer readable title & pack size from URL slug when metadata title is missing
+    inferred_from_slug = False
+    if not meta.title:
+        slug_title = extract_title_from_url_slug(validated.original_url)
+        if slug_title:
+            meta.title = slug_title
+            inferred_from_slug = True
+            if not meta.pack_size:
+                meta.pack_size = extract_pack_size(slug_title)
+
     classification = classify_product_category(
         title=meta.title,
         description=meta.description,
@@ -80,9 +94,15 @@ def generate_link_preview(
     price_source = meta.price.extraction_source if meta.price else "unavailable"
     price_verification = meta.price.verification_status if meta.price else "unknown"
 
+    title_status = (
+        "needs_review"
+        if inferred_from_slug
+        else ("auto_detected" if meta.title else "unavailable")
+    )
+
     field_statuses: Dict[str, str] = {
         "store": "auto_detected" if store.store_id != "other" else "needs_review",
-        "title": "auto_detected" if meta.title else "unavailable",
+        "title": title_status,
         "description": "auto_detected" if meta.description else "unavailable",
         "brand": "auto_detected" if meta.brand else "unavailable",
         "image_url": "auto_detected" if meta.image_url else "unavailable",

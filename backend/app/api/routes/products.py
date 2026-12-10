@@ -34,6 +34,7 @@ from app.schemas.product import (
 from app.schemas.social import CommentCreateRequest, CommentOut
 from app.services.link_intelligence.duplicate_detector import detect_duplicate_product
 from app.services.link_intelligence.metadata_extractor import extract_metadata_from_html, fetch_public_html
+from app.services.link_intelligence.product_normalizer import extract_title_from_url_slug
 from app.services.link_intelligence.store_detector import detect_store
 from app.services.link_intelligence.url_validator import UnsafeUrlError, validate_product_url
 from app.services.notifications import create_notification
@@ -133,10 +134,15 @@ def submit_product(
 
     store_info = detect_store(analyzed.domain)
     platform_name = (payload.platform or "").strip() or store_info.store_name or analyzed.inferred_platform or "Other"
+    resolved_title = (
+        (payload.title or "").strip()
+        or extract_title_from_url_slug(analyzed.url)
+        or f"Shared {platform_name} Find"
+    )
     now = datetime.now(timezone.utc)
 
     product = Product(
-        title=payload.title.strip(),
+        title=resolved_title,
         brand=payload.brand.strip() if payload.brand else None,
         description=payload.description.strip() if payload.description else None,
         image_url=payload.image_url.strip() if payload.image_url else None,

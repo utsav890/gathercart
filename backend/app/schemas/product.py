@@ -48,7 +48,7 @@ class PriceReportOut(BaseModel):
 
 class ProductSubmitRequest(BaseModel):
     url: str = Field(min_length=4, max_length=2048)
-    title: str = Field(min_length=2, max_length=200)
+    title: Optional[str] = Field(default=None, max_length=200)
     brand: Optional[str] = Field(default=None, max_length=100)
     category_slug: Optional[str] = Field(default=None, max_length=80)
     platform: Optional[str] = Field(default=None, max_length=80)

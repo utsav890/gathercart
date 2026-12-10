@@ -173,7 +173,26 @@ def test_link_preview_duplicate_edit_and_refresh_api(client):
     token = reg.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1. Restricted store skips scraping cleanly
+    # 1. Restricted store (Zepto & Amazon) skips scraping cleanly and infers title from URL slug
+    zepto_preview = client.post(
+        "/api/v1/link-preview",
+        json={"url": "https://www.zepto.com/pn/nirmal-3-in-1-wet-dhoop-zipper/pvid/2cd45207"},
+    )
+    assert zepto_preview.status_code == 200
+    assert zepto_preview.json()["store"]["store_name"] == "Zepto"
+    assert zepto_preview.json()["detected"]["title"] == "Nirmal 3 In 1 Wet Dhoop Zipper"
+    assert zepto_preview.json()["extraction"]["status"] == "restricted"
+
+    # Link-only submission (no title passed) succeeds using URL slug & store fallback
+    link_only = client.post(
+        "/api/v1/products",
+        headers=headers,
+        json={"url": "https://www.zepto.com/pn/nirmal-3-in-1-wet-dhoop-zipper/pvid/2cd45207"},
+    )
+    assert link_only.status_code == 201, link_only.text
+    assert link_only.json()["title"] == "Nirmal 3 In 1 Wet Dhoop Zipper"
+    assert link_only.json()["primary_link"]["platform"] == "Zepto"
+
     amz_preview = client.post(
         "/api/v1/link-preview",
         json={"url": "https://www.amazon.in/dp/B09INTEL12"},

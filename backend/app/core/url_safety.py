@@ -43,6 +43,7 @@ PLATFORM_DOMAIN_MAP = {
     "flipkart.com": "Flipkart",
     "dl.flipkart.com": "Flipkart",
     "zeptonow.com": "Zepto",
+    "zepto.com": "Zepto",
     "blinkit.com": "Blinkit",
     "swiggy.com": "Swiggy Instamart",
     "bigbasket.com": "BigBasket",

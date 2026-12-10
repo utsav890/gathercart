@@ -107,7 +107,16 @@ STORE_REGISTRY: Dict[str, StoreInfo] = {
         logo_ref="zepto",
         extraction_support_status="restricted_manual_fallback",
         capabilities=["store_identification", "url_canonicalization", "manual_entry"],
-        limitation_note="Zepto uses dynamic location-gated pricing; enter or verify details manually.",
+        limitation_note="Zepto uses dynamic location-gated pricing; product name is inferred from the URL when available.",
+    ),
+    "zepto.com": StoreInfo(
+        store_id="zepto",
+        store_name="Zepto",
+        canonical_domain="zepto.com",
+        logo_ref="zepto",
+        extraction_support_status="restricted_manual_fallback",
+        capabilities=["store_identification", "url_canonicalization", "manual_entry"],
+        limitation_note="Zepto uses dynamic location-gated pricing; product name is inferred from the URL when available.",
     ),
     "swiggy.com": StoreInfo(
         store_id="swiggy_instamart",
