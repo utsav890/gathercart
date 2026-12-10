@@ -153,6 +153,11 @@ def build_product_summary(
         else None,
         latest_observed_price=latest_price.observed_price if latest_price else None,
         latest_currency=latest_price.currency if latest_price else None,
+        latest_location_pin=(
+            latest_price.location_pin
+            if (latest_price and not latest_price.hide_location)
+            else None
+        ),
         contributor_id=product.created_by,
         contributor_username=contributor.username if contributor else "unknown",
         contributor_display_name=contributor_profile.display_name if contributor_profile else (contributor.username if contributor else "Unknown"),

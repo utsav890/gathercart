@@ -7,6 +7,7 @@ import {
   Flag,
   FolderPlus,
   Heart,
+  MapPin,
   MessageCircle,
   Send,
   ShoppingBag,
@@ -178,6 +179,12 @@ export default function ProductCard({
                 Community reported — not independently verified
               </span>
             </div>
+            {product.latest_location_pin && (
+              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-900">
+                <MapPin className="h-3 w-3 shrink-0" />
+                <span>Reported near {product.latest_location_pin}</span>
+              </p>
+            )}
           </div>
         )}
 

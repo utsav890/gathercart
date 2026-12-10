@@ -214,6 +214,7 @@ def search_products(
     q: Optional[str] = Query(default=None, max_length=120),
     category: Optional[str] = Query(default=None, max_length=80),
     platform: Optional[str] = Query(default=None, max_length=80),
+    location: Optional[str] = Query(default=None, max_length=80),
     following_only: bool = Query(default=False),
     sort: str = Query(default="recent", pattern=r"^(recent|popular)$"),
     limit: int = Query(default=30, ge=1, le=100),
@@ -254,6 +255,26 @@ def search_products(
                     ProductLink.platform.ilike(platform.strip()),
                     ProductLink.is_removed.is_(False),
                 )
+            )
+        )
+
+    if location and location.strip():
+        loc_term = f"%{location.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Product.id.in_(
+                    select(PriceReport.product_id).where(
+                        PriceReport.location_pin.ilike(loc_term),
+                        PriceReport.hide_location.is_(False),
+                        PriceReport.is_flagged.is_(False),
+                    )
+                ),
+                Product.id.in_(
+                    select(Post.product_id).where(
+                        Post.location_pin.ilike(loc_term),
+                        Post.is_removed.is_(False),
+                    )
+                ),
             )
         )
 

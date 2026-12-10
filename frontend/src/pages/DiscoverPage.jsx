@@ -5,6 +5,7 @@ import {
   Compass,
   Flame,
   FolderHeart,
+  MapPin,
   PlusCircle,
   Search,
   Sparkles,
@@ -18,12 +19,21 @@ import ReportModal from "../components/ReportModal";
 import SafeLinkModal from "../components/SafeLinkModal";
 import { useAuth } from "../context/AuthContext";
 import { useSafeLink } from "../hooks/useSafeLink";
+import { useUserLocation } from "../hooks/useUserLocation";
 
 const PLATFORMS = ["All", "Amazon", "Flipkart", "Zepto", "Blinkit", "Myntra", "Nykaa", "Other"];
 
 export default function DiscoverPage() {
   const { user } = useAuth();
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
+  const {
+    location: userLocation,
+    detecting: detectingLocation,
+    locationError,
+    detectLocation,
+    saveLocation,
+    clearLocation,
+  } = useUserLocation();
 
   const [categories, setCategories] = useState([]);
   const [collections, setCollections] = useState([]);
@@ -38,6 +48,7 @@ export default function DiscoverPage() {
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [platform, setPlatform] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
   const [sort, setSort] = useState("recent");
 
   const [loading, setLoading] = useState(true);
@@ -45,7 +56,7 @@ export default function DiscoverPage() {
   const [reportTarget, setReportTarget] = useState(null);
   const [toast, setToast] = useState("");
 
-  const hasActiveFilters = Boolean(q.trim() || category || platform);
+  const hasActiveFilters = Boolean(q.trim() || category || platform || locationFilter.trim());
 
   const showToast = (msg) => {
     setToast(msg);
@@ -65,6 +76,7 @@ export default function DiscoverPage() {
         if (q.trim()) params.q = q.trim();
         if (category) params.category = category;
         if (platform) params.platform = platform;
+        if (locationFilter.trim()) params.location = locationFilter.trim();
         const res = await api.get("/products", { params });
         setFilteredProducts(res.data);
       } else {
@@ -88,7 +100,7 @@ export default function DiscoverPage() {
     } finally {
       setLoading(false);
     }
-  }, [hasActiveFilters, q, category, platform, sort, user]);
+  }, [hasActiveFilters, q, category, platform, locationFilter, sort, user]);
 
   useEffect(() => {
     const t = setTimeout(loadDiscovery, 200);
@@ -146,6 +158,7 @@ export default function DiscoverPage() {
     setQ("");
     setCategory("");
     setPlatform("");
+    setLocationFilter("");
     setSort("recent");
   };
 
@@ -244,6 +257,50 @@ export default function DiscoverPage() {
               <option value="popular">Trending & Most Saved</option>
             </select>
           </div>
+        </div>
+
+        {/* Location Availability Bar */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200/80 bg-stone-50/70 px-3.5 py-2.5 text-xs">
+          <MapPin className="h-4 w-4 shrink-0 text-emerald-800" />
+          <span className="font-semibold text-stone-700">Local availability:</span>
+          <input
+            type="text"
+            value={locationFilter}
+            onChange={(e) => {
+              setLocationFilter(e.target.value);
+              saveLocation({ pin: e.target.value, city: "", label: e.target.value });
+            }}
+            placeholder={userLocation.pin ? `PIN ${userLocation.pin}` : "Enter PIN or city (e.g. 560001)"}
+            className="min-w-[170px] flex-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs focus:border-emerald-700 focus:outline-none sm:max-w-xs"
+          />
+          <button
+            type="button"
+            disabled={detectingLocation}
+            onClick={async () => {
+              const detected = await detectLocation();
+              if (detected) {
+                const val = detected.pin || detected.city || "";
+                setLocationFilter(val);
+                showToast(`Location set to ${detected.label}`);
+              }
+            }}
+            className="shrink-0 rounded-xl bg-emerald-800 px-3 py-1.5 font-semibold text-white hover:bg-emerald-900 disabled:opacity-50"
+          >
+            {detectingLocation ? "Detecting..." : "Detect my PIN"}
+          </button>
+          {(locationFilter || userLocation.pin) && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocationFilter("");
+                clearLocation();
+              }}
+              className="text-stone-500 hover:text-stone-800 hover:underline"
+            >
+              Reset
+            </button>
+          )}
+          {locationError && <span className="text-amber-700">{locationError}</span>}
         </div>
 
         {/* Horizontally Scrollable Category Chips */}

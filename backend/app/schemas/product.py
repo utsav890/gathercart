@@ -110,6 +110,7 @@ class ProductSummaryOut(BaseModel):
     primary_link: Optional[ProductLinkOut] = None
     latest_observed_price: Optional[Decimal] = None
     latest_currency: Optional[str] = None
+    latest_location_pin: Optional[str] = None
     price_disclaimer: str = "Community reported — not independently verified."
     contributor_id: str
     contributor_username: str
