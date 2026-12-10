@@ -19,6 +19,14 @@ def test_auth_lifecycle_and_password_reset(client):
     access, refresh, user = _register_and_login(client, "alice@example.com", "alice_shop")
     assert user["username"] == "alice_shop"
 
+    # Duplicate email registration (case-insensitive) must be rejected with clear error
+    dup_email = client.post(
+        "/api/v1/auth/register",
+        json={"email": "ALICE@example.com", "username": "alice_other", "password": "StrongPass123!"},
+    )
+    assert dup_email.status_code == 409
+    assert "already registered" in dup_email.json()["detail"].lower()
+
     # Me endpoint
     me = client.get("/api/v1/auth/me", headers=_auth_header(access))
     assert me.status_code == 200

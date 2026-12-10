@@ -23,7 +23,12 @@ export default function RegisterPage() {
       await register(form);
       navigate("/");
     } catch (err) {
-      setError(err.response?.data?.detail || "Could not create account.");
+      const detail = err.response?.data?.detail;
+      if (Array.isArray(detail)) {
+        setError(detail.map((d) => d.msg).join(" "));
+      } else {
+        setError(detail || "Could not create account.");
+      }
     } finally {
       setLoading(false);
     }
@@ -92,7 +97,15 @@ export default function RegisterPage() {
 
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-              {error}
+              <p>{error}</p>
+              {error.toLowerCase().includes("already registered") && (
+                <Link
+                  to="/login"
+                  className="mt-1 inline-block font-semibold text-emerald-800 underline"
+                >
+                  Go to Sign in →
+                </Link>
+              )}
             </div>
           )}
 

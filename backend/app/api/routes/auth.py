@@ -4,7 +4,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, rate_limit_action
@@ -46,15 +47,22 @@ def register(
     email_lower = payload.email.lower().strip()
     username_clean = payload.username.strip()
 
-    existing = db.scalar(
-        select(User).where(
-            or_(User.email == email_lower, User.username.ilike(username_clean))
-        )
+    existing_email = db.scalar(
+        select(User).where(func.lower(User.email) == email_lower)
     )
-    if existing:
+    if existing_email:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email or username already exists.",
+            detail="This email is already registered. Please sign in instead or use a different email.",
+        )
+
+    existing_username = db.scalar(
+        select(User).where(User.username.ilike(username_clean))
+    )
+    if existing_username:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This username is already taken. Please choose a different username.",
         )
 
     user = User(
@@ -71,7 +79,14 @@ def register(
         display_name=(payload.display_name or username_clean).strip(),
     )
     db.add(profile)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This email or username is already registered.",
+        ) from exc
     db.refresh(user)
     db.refresh(profile)
 
