@@ -5,9 +5,13 @@ import {
   Compass,
   Flame,
   FolderHeart,
+  Headphones,
+  Laptop,
   MapPin,
   PlusCircle,
   Search,
+  ShoppingBasket,
+  Smartphone,
   Sparkles,
   Users,
   X,
@@ -22,6 +26,12 @@ import { useSafeLink } from "../hooks/useSafeLink";
 import { useUserLocation } from "../hooks/useUserLocation";
 
 const PLATFORMS = ["All", "Amazon", "Flipkart", "Zepto", "Blinkit", "Myntra", "Nykaa", "Other"];
+const POPULAR_CATEGORIES = [
+  { label: "Groceries", sub: "Blinkit & Zepto", slug: "groceries-essentials", icon: ShoppingBasket },
+  { label: "Electronics", sub: "Amazon & Flipkart", slug: "electronics-gadgets", icon: Laptop },
+  { label: "Home & Kitchen", sub: "Daily essentials", slug: "home-kitchen", icon: Smartphone },
+  { label: "Beauty & Care", sub: "Top community picks", slug: "beauty-personal-care", icon: Headphones },
+];
 
 export default function DiscoverPage() {
   const { user } = useAuth();
@@ -194,6 +204,36 @@ export default function DiscoverPage() {
           {toast}
         </div>
       )}
+
+      {/* Popular Categories */}
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold text-stone-900">Popular categories</h2>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+          {POPULAR_CATEGORIES.map(({ label, sub, slug, icon: Icon }) => {
+            const active = category === slug;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setCategory(active ? "" : slug)}
+                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                  active
+                    ? "border-[#075B46] bg-[#E8EFE9]/60 shadow-sm"
+                    : "border-stone-200 bg-white hover:border-[#075B46]/50"
+                }`}
+              >
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8EFE9] text-[#075B46]">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-stone-900">{label}</p>
+                  <p className="truncate text-xs text-stone-500">{sub}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Discover Header & Toolbar */}
       <section className="rounded-3xl border border-stone-200/90 bg-white p-5 shadow-sm sm:p-6">

@@ -6,14 +6,33 @@ import {
   Clock,
   ExternalLink,
   Flame,
+  Headphones,
+  Laptop,
   Scale,
   Share2,
   ShieldCheck,
+  ShoppingBasket,
+  Smartphone,
   Sparkles,
 } from "lucide-react";
 import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
 import { useAuth } from "../context/AuthContext";
+
+const TRENDING_CHIPS = [
+  "Amul Taaza 1L",
+  "Maggi 70g",
+  "Wireless Mouse",
+  "Electric Kettle",
+  "Basmati Rice 5kg",
+];
+
+const POPULAR_CATEGORIES = [
+  { label: "Groceries", sub: "Blinkit & Zepto", slug: "groceries-essentials", icon: ShoppingBasket },
+  { label: "Electronics", sub: "Amazon & Flipkart", slug: "electronics-gadgets", icon: Laptop },
+  { label: "Mobile & Audio", sub: "Verified drops", slug: "electronics-gadgets", icon: Headphones },
+  { label: "Home & Kitchen", sub: "Daily essentials", slug: "home-kitchen", icon: Smartphone },
+];
 
 const PLATFORMS = [
   "All",
@@ -115,30 +134,43 @@ export default function HotDealsPage() {
         </div>
       )}
 
-      {/* Header */}
-      <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
+      {/* Header & Trending Searches */}
+      <section className="space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8EFE9] px-3 py-1 text-xs font-semibold text-[#075B46]">
               <Flame className="h-3.5 w-3.5" /> Cheapest-Only Deal Feed
             </span>
-            <h1 className="mt-2 font-display text-2xl font-bold text-[#252821]">
-              Verified Cheapest Deals
+            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#252821] sm:text-3xl">
+              Explore &amp; Verified Deals
             </h1>
             <p className="mt-1 text-sm text-stone-500">
-              Only products with verified, fresh listings that are genuinely cheaper than at least one comparable checked store appear here.
+              Trending searches, popular categories, and verified price drops across checked stores.
             </p>
           </div>
           <Link
             to="/compare"
-            className="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-[#075B46] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#064837]"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#075B46] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#064837]"
           >
             <Scale className="h-4 w-4" />
-            <span>Compare & Submit Price</span>
+            <span>Compare &amp; Submit Price</span>
           </Link>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-stone-500">Trending:</span>
+          {TRENDING_CHIPS.map((chip) => (
+            <Link
+              key={chip}
+              to={`/search?q=${encodeURIComponent(chip)}`}
+              className="rounded-full border border-stone-200 bg-[#FAF8F5] px-3 py-1 text-xs font-medium text-stone-700 transition hover:border-[#075B46]/40 hover:bg-[#E8EFE9] hover:text-[#075B46]"
+            >
+              {chip}
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4">
           <div className="flex gap-2">
             <button
               onClick={() => setTab("verified")}
@@ -192,6 +224,46 @@ export default function HotDealsPage() {
         </div>
       </section>
 
+      {/* Popular Categories */}
+      <section className="space-y-3">
+        <h2 className="font-display text-lg font-bold text-[#252821]">Popular categories</h2>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+          {POPULAR_CATEGORIES.map(({ label, sub, slug, icon: Icon }) => {
+            const active = category === slug;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => {
+                  setTab("verified");
+                  setCategory(active ? "" : slug);
+                }}
+                className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${
+                  active
+                    ? "border-[#075B46] bg-[#E8EFE9]/60 shadow-sm"
+                    : "border-stone-200 bg-white hover:border-[#075B46]/50"
+                }`}
+              >
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8EFE9] text-[#075B46]">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#252821]">{label}</p>
+                  <p className="truncate text-xs text-stone-500">{sub}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-bold text-[#252821]">
+          {tab === "verified" ? "Verified deals & recently updated" : "Community price submissions awaiting verification"}
+        </h2>
+        <span className="text-xs text-stone-500">Only confirmed live prices shown as verified deals</span>
+      </div>
+
       {loading ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
@@ -216,68 +288,61 @@ export default function HotDealsPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {deals.map((deal) => (
               <article
                 key={deal.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                className="flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#075B46]/40 hover:shadow-md"
               >
-                <div className="relative aspect-[4/3] bg-stone-100">
-                  {deal.product.image_url ? (
-                    <img
-                      src={deal.product.image_url}
-                      alt={deal.product.title}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full items-center justify-center bg-[#F8F6F0] text-xs text-stone-400">
+                <div>
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-stone-100">
+                    {deal.product.image_url ? (
+                      <img
+                        src={deal.product.image_url}
+                        alt={deal.product.title}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-[#F8F6F0] text-xs font-medium text-stone-400">
+                        {deal.platform}
+                      </div>
+                    )}
+                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#E8EFE9] px-2.5 py-0.5 text-[11px] font-bold text-[#075B46] shadow-sm">
+                      <BadgeCheck className="h-3.5 w-3.5" /> Save {Number(deal.savings_percentage).toFixed(0)}%
+                    </span>
+                    <span className="absolute right-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#252821] shadow-sm">
                       {deal.platform}
-                    </div>
-                  )}
-                  <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#075B46] px-2.5 py-1 text-xs font-bold text-white shadow-sm">
-                    Save {Number(deal.savings_percentage).toFixed(0)}%
-                  </span>
-                  <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#252821] shadow-sm">
-                    {deal.platform}
-                  </span>
-                </div>
+                    </span>
+                  </div>
 
-                <div className="flex flex-1 flex-col p-4">
                   <Link
                     to={`/products/${deal.product_id}/compare`}
-                    className="font-display text-base font-bold text-[#252821] line-clamp-2 hover:text-[#075B46]"
+                    className="mt-3 block font-display text-sm font-bold text-[#252821] line-clamp-2 hover:text-[#075B46]"
                   >
                     {deal.product.title}
                   </Link>
-                  {deal.product.brand && (
-                    <p className="mt-0.5 text-xs text-stone-500">{deal.product.brand}</p>
-                  )}
+                  <p className="mt-1 flex items-center gap-1 text-xs text-stone-500">
+                    <Clock className="h-3 w-3 shrink-0" />
+                    <span className="truncate">
+                      Updated {new Date(deal.verified_at).toLocaleDateString()} · {deal.platform}
+                    </span>
+                  </p>
+                </div>
 
-                  <div className="mt-3 rounded-xl border border-[#075B46]/15 bg-[#E8EFE9]/60 p-3">
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-xl font-bold text-[#075B46]">
-                        {formatPrice(deal.effective_price)}
-                      </span>
-                      <span className="text-xs text-stone-500 line-through">
-                        {formatPrice(deal.competitor_price)}
-                      </span>
-                    </div>
-                    <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-[#075B46]">
-                      <BadgeCheck className="h-3.5 w-3.5" />
-                      <span>
-                        Save {formatPrice(deal.savings_amount)} · Cheapest among {deal.comparison_count} checked listings
-                      </span>
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-stone-500">
-                      <Clock className="h-3 w-3" />
-                      <span>Verified {new Date(deal.verified_at).toLocaleString()}</span>
-                    </p>
+                <div className="mt-3 border-t border-stone-100 pt-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-lg font-extrabold tabular-nums text-[#252821]">
+                      {formatPrice(deal.effective_price)}
+                    </span>
+                    <span className="text-xs tabular-nums text-stone-500">
+                      Other {formatPrice(deal.competitor_price)}
+                    </span>
                   </div>
 
-                  <div className="mt-auto flex items-center gap-2 pt-4">
+                  <div className="mt-3 flex items-center gap-2">
                     <Link
                       to={`/products/${deal.product_id}/compare`}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#075B46] py-2 text-xs font-semibold text-white hover:bg-[#064837]"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#075B46] py-2 text-xs font-semibold text-white transition hover:bg-[#064837]"
                     >
                       <Scale className="h-3.5 w-3.5" />
                       <span>View Deal</span>
@@ -286,14 +351,14 @@ export default function HotDealsPage() {
                       href={deal.cheapest_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="rounded-xl border border-stone-200 p-2 text-stone-700 hover:bg-stone-50"
+                      className="rounded-xl border border-stone-200 p-2 text-stone-700 transition hover:bg-stone-50"
                       title={`Open on ${deal.platform}`}
                     >
                       <ExternalLink className="h-4 w-4" />
                     </a>
                     <button
                       onClick={() => handleShareDeal(deal.product_id, deal.product.title)}
-                      className="rounded-xl border border-stone-200 p-2 text-stone-700 hover:bg-stone-50"
+                      className="rounded-xl border border-stone-200 p-2 text-stone-700 transition hover:bg-stone-50"
                       title="Share deal"
                     >
                       <Share2 className="h-4 w-4" />
