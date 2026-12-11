@@ -36,8 +36,17 @@ const PROGRESS_STAGES = [
 const FOLLOWUP_CHIPS = [
   "Why is this the cheapest?",
   "Show only Blinkit and Zepto",
+  "Find alternatives",
+  "Compare a different quantity",
   "Show products under ₹500",
 ];
+
+const STATUS_BADGE_MAP = {
+  completed: { label: "Completed", cls: "text-emerald-800 bg-emerald-50" },
+  partially_completed: { label: "Partially completed", cls: "text-amber-800 bg-amber-50" },
+  no_results: { label: "No results", cls: "text-stone-700 bg-stone-100" },
+  failed: { label: "Failed", cls: "text-red-700 bg-red-50" },
+};
 
 function formatMoney(amount, currency = "INR") {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return "Unavailable";
@@ -139,10 +148,14 @@ export default function SearchResultsPage() {
   const identified = data?.identified_product || {};
   const verifiedListings = data?.verified_listings || [];
   const pendingListings = data?.pending_listings || [];
+  const discoveryProducts = data?.discovery_products || [];
   const alternatives = data?.alternatives || [];
+  const platformStatuses = data?.platform_statuses || [];
   const uncheckedPlatforms = data?.unchecked_platforms || [];
+  const locationValidation = data?.location_validation || null;
   const lowest = data?.lowest_verified_price || null;
   const stages = data?.stages || [];
+  const statusInfo = STATUS_BADGE_MAP[data?.status] || { label: data?.status || "Unknown", cls: "text-stone-700 bg-stone-100" };
 
   return (
     <div className="space-y-6">
@@ -269,8 +282,15 @@ export default function SearchResultsPage() {
                 </div>
               </div>
               <div className="text-right text-xs text-stone-500">
-                <div className="inline-flex items-center gap-1 font-semibold text-emerald-800">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Status: {data.status}
+                <div className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${statusInfo.cls}`}>
+                  {data.status === "completed" ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : data.status === "partially_completed" ? (
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5" />
+                  )}
+                  <span>Status: {statusInfo.label}</span>
                 </div>
                 {data.last_verified_at && (
                   <div className="mt-1 flex items-center justify-end gap-1">
@@ -281,6 +301,13 @@ export default function SearchResultsPage() {
               </div>
             </div>
 
+            {locationValidation && (!locationValidation.valid || !locationValidation.specified) && (
+              <div className="mt-3 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-900">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <span>{locationValidation.message}</span>
+              </div>
+            )}
+
             {stages.length > 0 && (
               <div className="mt-4 flex flex-wrap gap-1.5 border-t border-stone-100 pt-3">
                 {stages.map((st) => (
@@ -290,6 +317,8 @@ export default function SearchResultsPage() {
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
                       st.status === "completed"
                         ? "bg-emerald-50 text-emerald-800"
+                        : st.status === "partially_completed"
+                        ? "bg-amber-50 text-amber-800"
                         : st.status === "failed"
                         ? "bg-red-50 text-red-700"
                         : "bg-stone-100 text-stone-600"
@@ -297,6 +326,8 @@ export default function SearchResultsPage() {
                   >
                     {st.status === "completed" ? (
                       <CheckCircle2 className="h-3 w-3" />
+                    ) : st.status === "partially_completed" ? (
+                      <AlertTriangle className="h-3 w-3" />
                     ) : (
                       <XCircle className="h-3 w-3" />
                     )}
@@ -355,6 +386,60 @@ export default function SearchResultsPage() {
             </section>
           )}
 
+          {/* Broad Category Product Discovery */}
+          {data.search_mode === "broad" && discoveryProducts.length > 0 && (
+            <section className="space-y-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-stone-900">
+                  Product Discovery ({discoveryProducts.length} matching products)
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Broad search across brands, variants, and pack sizes — select or search a specific variant to compare exact prices.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {discoveryProducts.map((item) => (
+                  <article
+                    key={item.product_id}
+                    className="flex flex-col justify-between rounded-3xl border border-stone-200 bg-white p-4 shadow-sm"
+                  >
+                    <div>
+                      <span className="inline-block rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
+                        {item.platform || "Community"} · {item.verification_status}
+                      </span>
+                      <h3 className="mt-2 line-clamp-2 text-sm font-semibold text-stone-900">{item.product_name}</h3>
+                      <p className="mt-0.5 text-xs text-stone-500">
+                        {[item.brand, item.quantity, item.variant].filter(Boolean).join(" • ")}
+                      </p>
+                      <p className="mt-2 text-lg font-bold text-stone-900">
+                        {formatMoney(item.effective_price, item.currency)}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/search?q=${encodeURIComponent(item.product_name)}`)}
+                        className="flex-1 rounded-xl bg-[#075B46] px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-950"
+                      >
+                        Compare Exact Prices
+                      </button>
+                      {item.original_url && (
+                        <button
+                          type="button"
+                          onClick={() => openSafeLink(item.original_url, item.platform || "Store")}
+                          className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                          title="Open store link"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Verified Platform Comparison Cards */}
           <section className="space-y-3">
             <h2 className="font-display text-lg font-bold text-stone-900">
@@ -363,13 +448,19 @@ export default function SearchResultsPage() {
 
             {verifiedListings.length === 0 ? (
               <div className="rounded-3xl border border-stone-200 bg-white p-6 text-sm text-stone-600 shadow-sm">
-                <p className="font-semibold text-stone-900">No fresh verified multi-platform listings found yet.</p>
-                <p className="mt-1">
-                  You can search directly on the platforms below or{" "}
+                <p className="font-semibold text-stone-900">
+                  {data.empty_reason || "No fresh verified multi-platform listings found yet."}
+                </p>
+                <p className="mt-2">
+                  Use the direct platform search links below or{" "}
                   <Link to="/share" className="font-semibold text-emerald-800 underline">
-                    submit a product link &amp; price observation
+                    submit a product URL &amp; price observation
                   </Link>{" "}
-                  to help verify prices.
+                  or{" "}
+                  <Link to="/compare" className="font-semibold text-emerald-800 underline">
+                    add store prices on Compare
+                  </Link>
+                  .
                 </p>
               </div>
             ) : (
@@ -591,26 +682,46 @@ export default function SearchResultsPage() {
             )}
           </section>
 
-          {/* Unchecked Platforms (Honest Search Links) */}
-          {uncheckedPlatforms.length > 0 && (
+          {/* Platform-Specific Progress & Direct Search Links */}
+          {(platformStatuses.length > 0 || uncheckedPlatforms.length > 0) && (
             <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
               <h2 className="font-display text-base font-bold text-stone-900">
-                Other Supported Platforms (Not Checked Automatically)
+                Platform Search Status ({platformStatuses.length || uncheckedPlatforms.length} platforms)
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
-                We never fabricate prices. Open a direct search on any platform below:
+                Real per-platform search status. We never fabricate prices when a platform restricts automated access.
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {uncheckedPlatforms.map((p) => (
-                  <button
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {(platformStatuses.length > 0 ? platformStatuses : uncheckedPlatforms).map((p) => (
+                  <div
                     key={p.platform_id}
-                    type="button"
-                    onClick={() => openSafeLink(p.search_url, p.platform)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:border-emerald-700 hover:text-emerald-900"
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-[#FAF8F5] px-3.5 py-2.5 text-xs"
                   >
-                    <span>Search {p.platform}</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </button>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-stone-900">{p.platform}</p>
+                      <p className="truncate text-[11px] text-stone-500" title={p.reason}>
+                        {p.status === "completed"
+                          ? `Completed (${p.listings_count || 1} listing)`
+                          : p.status === "not_accessible"
+                          ? "Not accessible"
+                          : p.status === "not_supported"
+                          ? "Automated search unsupported"
+                          : p.status === "location_unsupported"
+                          ? "Location unsupported"
+                          : p.status === "failed"
+                          ? "Search failed"
+                          : "Not checked"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openSafeLink(p.search_url, p.platform)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 transition hover:border-emerald-700 hover:text-emerald-900"
+                    >
+                      <span>Search</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </section>

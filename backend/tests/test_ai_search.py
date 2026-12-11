@@ -77,10 +77,14 @@ def test_ai_search_nl_lowest_price_alternatives_and_followup(client, db_session,
 
     _setup_moderator_and_deals(client, db_session, "1")
 
-    res = client.post(
-        "/api/v1/search/ai",
-        json={"query": "Find the cheapest Amul Taaza milk 1L"},
-    )
+    with patch(
+        "app.services.discovery.adapters.base_adapter.fetch_public_html",
+        side_effect=PermissionError("Platform restricts automated search"),
+    ):
+        res = client.post(
+            "/api/v1/search/ai",
+            json={"query": "Find the cheapest Amul Taaza milk 1L"},
+        )
     assert res.status_code == 200
     body = res.json()
     search_id = body["search_id"]
@@ -105,7 +109,8 @@ def test_ai_search_nl_lowest_price_alternatives_and_followup(client, db_session,
     assert any("Mother Dairy" in a["product_name"] for a in body["alternatives"])
 
     assert any(
-        p["status"] == "not_checked" and p["search_url"].startswith("https://")
+        p["status"] in {"not_supported", "not_accessible", "not_checked"}
+        and p["search_url"].startswith("https://")
         for p in body["unchecked_platforms"]
     )
 
@@ -264,5 +269,55 @@ def test_deduplicated_search_query_and_ai_localization():
         sanitize_ai_reply('Best 27\\" 144Hz monitors on Flipkart')
         == 'Best 27" 144Hz monitors on Flipkart'
     )
+
+
+def test_ai_search_empty_broad_and_location_validation(client, db_session):
+    _setup_moderator_and_deals(client, db_session, "3")
+
+    with patch(
+        "app.services.discovery.adapters.base_adapter.fetch_public_html",
+        side_effect=PermissionError("Platform restricts automated search"),
+    ):
+        # 1. Empty query result -> honest no_results (NOT completed!)
+        empty_res = client.post(
+            "/api/v1/search/ai",
+            json={"query": "Nonexistent Quantum Blender 9000", "location": "560001"},
+        )
+        assert empty_res.status_code == 200
+        eb = empty_res.json()
+        assert eb["status"] == "no_results"
+        assert eb["empty_reason"] is not None
+        assert len(eb["platform_statuses"]) == 10
+        assert any(p["status"] == "not_accessible" for p in eb["platform_statuses"])
+        assert any(p["status"] == "not_supported" for p in eb["platform_statuses"])
+        assert any(s["status"] == "no_results" for s in eb["stages"])
+
+        # 2. Invalid PIN -> quick-commerce marked location_unsupported
+        bad_loc = client.post(
+            "/api/v1/search/ai",
+            json={"query": "Nonexistent Quantum Blender 9000", "location": "12"},
+        )
+        assert bad_loc.status_code == 200
+        bl = bad_loc.json()
+        assert bl["location_validation"]["valid"] is False
+        assert any(p["status"] == "location_unsupported" for p in bl["platform_statuses"])
+
+        # 3. Broad query ("Milk") -> discovery mode across brands without forced exact comparison
+        broad = client.post("/api/v1/search/ai", json={"query": "Milk"})
+        assert broad.status_code == 200
+        bb = broad.json()
+        assert bb["search_mode"] == "broad"
+        assert bb["status"] == "completed"
+        assert len(bb["discovery_products"]) >= 2
+        assert bb["lowest_verified_price"] is None
+
+        # 4. Follow-up: Compare a different quantity
+        fu_qty = client.post(
+            f"/api/v1/search/{bb['search_id']}/follow-up",
+            json={"message": "Compare a different quantity"},
+        )
+        assert fu_qty.status_code == 200
+        assert fu_qty.json()["applied_filters"].get("quantity_variants") is True
+
 
 

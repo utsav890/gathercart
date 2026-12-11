@@ -13,7 +13,9 @@ from app.services.ai.base_provider import BaseAIProvider
 from app.services.ai.nemotron_agent import URL_RE, _deterministic_parse_intent, sanitize_ai_reply
 from app.services.ai.nemotron_provider import NemotronProvider
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
+from app.services.discovery.adapters.base_adapter import validate_delivery_location
 from app.services.discovery.discovery_engine import get_product_comparison
+from app.services.discovery.search_query_builder import build_deduplicated_search_query
 from app.services.link_intelligence.category_classifier import classify_product_category
 from app.services.link_intelligence.link_preview_service import generate_link_preview
 from app.services.product_matching.product_matcher import match_products
@@ -346,7 +348,21 @@ def execute_ai_search(
             )
         )
 
-    # Stage 2: Identifying the product
+    # Stage 2: Identifying the product & broad vs exact mode
+    kw_tokens = [t for t in re.findall(r"[a-zA-Z0-9]+", (identified.get("keywords") or "").lower()) if len(t) >= 2]
+    search_mode = (
+        "broad"
+        if (
+            not is_url
+            and not identified.get("brand")
+            and not identified.get("quantity")
+            and not identified.get("variant")
+            and len(kw_tokens) <= 1
+        )
+        else "exact"
+    )
+    location_validation = validate_delivery_location(location)
+
     matched_products = _find_matching_products(
         db,
         keywords=identified.get("keywords") or identified.get("product_name"),
@@ -355,7 +371,7 @@ def execute_ai_search(
         url=clean_query if is_url else None,
         canonical_url=identified.get("url") if is_url else None,
     )
-    primary_product = matched_products[0] if matched_products else None
+    primary_product = matched_products[0] if (matched_products and search_mode == "exact") else None
     if primary_product:
         identified["product_id"] = primary_product.id
         identified["product_name"] = primary_product.title
@@ -363,12 +379,50 @@ def execute_ai_search(
         identified["quantity"] = identified["quantity"] or primary_product.pack_size
         identified["variant"] = identified["variant"] or primary_product.variant
         identified["image_url"] = identified["image_url"] or primary_product.image_url
+
+    discovery_products: List[Dict[str, Any]] = []
+    if search_mode == "broad" and matched_products:
+        for prod in matched_products[:12]:
+            lst = db.scalar(select(ProductListing).where(ProductListing.product_id == prod.id))
+            obs = (
+                db.scalar(
+                    select(PriceObservation)
+                    .where(PriceObservation.listing_id == lst.id)
+                    .order_by(desc(PriceObservation.observed_at))
+                )
+                if lst
+                else None
+            )
+            discovery_products.append(
+                {
+                    "product_id": prod.id,
+                    "product_name": prod.title,
+                    "brand": prod.brand,
+                    "quantity": prod.pack_size,
+                    "variant": prod.variant,
+                    "image_url": prod.image_url,
+                    "platform": lst.platform if lst else None,
+                    "effective_price": float(obs.effective_price)
+                    if obs
+                    else (float(prod.extracted_price) if prod.extracted_price else None),
+                    "currency": (obs.currency if obs else prod.extracted_currency) or "INR",
+                    "verification_status": obs.verification_status if obs else "unverified",
+                    "original_url": lst.original_url if lst else None,
+                }
+            )
+
     stages.append(
         _build_stage(
             "identifying_product",
             "Identifying the product",
-            "completed",
-            primary_product.title if primary_product else (identified.get("product_name") or "No catalog match yet"),
+            "completed" if (primary_product or discovery_products) else "no_results",
+            primary_product.title
+            if primary_product
+            else (
+                f"Broad discovery: {len(discovery_products)} product(s)"
+                if discovery_products
+                else (identified.get("product_name") or "No matching catalog product found")
+            ),
         )
     )
 
@@ -460,94 +514,192 @@ def execute_ai_search(
             c for c in verified_cards if c.get("effective_price") is None or c["effective_price"] <= max_budget
         ]
 
+    # Stage 3: Searching available platforms (invoke all 10 platform adapters)
+    search_term = (
+        build_deduplicated_search_query(
+            primary_product.brand if primary_product else identified.get("brand"),
+            primary_product.title if primary_product else (identified.get("product_name") or identified.get("keywords") or clean_query),
+            primary_product.pack_size if primary_product else identified.get("quantity"),
+        )
+        or clean_query
+    )
+
+    platform_statuses: List[Dict[str, Any]] = []
+    adapter_results_by_pid: Dict[str, Dict[str, Any]] = {}
+    for pid, adapter in PLATFORM_ADAPTERS.items():
+        ares = adapter.search_products(search_term, location=location, db=db, allow_network=True)
+        adapter_results_by_pid[pid] = ares
+        platform_statuses.append(
+            {
+                "platform_id": ares["platform_id"],
+                "platform": ares["platform"],
+                "parent_platform": ares["parent_platform"],
+                "service_type": ares["service_type"],
+                "status": ares["status"],
+                "location_supported": ares.get("location_supported", True),
+                "reason": ares["reason"],
+                "listings_count": len(ares.get("listings", [])),
+                "search_url": ares["search_url"],
+            }
+        )
+
+    # Also merge any live extracted unverified listings when DB had no ProductListing
+    seen_listing_urls = {
+        (c.get("original_url") or "").lower() for c in (verified_cards + pending_cards) if c.get("original_url")
+    }
+    for pid, ares in adapter_results_by_pid.items():
+        for raw_l in ares.get("listings", []):
+            url_key = (raw_l.get("original_url") or "").lower()
+            if url_key and url_key in seen_listing_urls:
+                continue
+            if raw_l.get("verification_status") == "extracted_unverified":
+                pending_cards.append(
+                    {
+                        "listing_id": None,
+                        "observation_id": None,
+                        "product_id": raw_l.get("product_id"),
+                        "product_name": raw_l.get("title") or search_term,
+                        "brand": raw_l.get("brand"),
+                        "quantity": raw_l.get("pack_size"),
+                        "variant": raw_l.get("variant"),
+                        "image_url": raw_l.get("image_url"),
+                        "platform": raw_l.get("platform"),
+                        "platform_id": raw_l.get("platform_id"),
+                        "price": raw_l.get("price"),
+                        "effective_price": raw_l.get("effective_price"),
+                        "currency": raw_l.get("currency", "INR"),
+                        "availability": raw_l.get("availability", "unknown"),
+                        "verification_status": "extracted_unverified",
+                        "is_fresh": False,
+                        "is_exact_match": False,
+                        "location": raw_l.get("location"),
+                        "observed_at": datetime.now(timezone.utc).isoformat(),
+                        "original_url": raw_l.get("original_url"),
+                    }
+                )
+                if url_key:
+                    seen_listing_urls.add(url_key)
+
+    total_listings_found = len(verified_cards) + len(pending_cards) + len(discovery_products)
+    adapters_with_results = sum(1 for p in platform_statuses if p["listings_count"] > 0)
+    if total_listings_found == 0:
+        search_stage_status = "no_results"
+    elif adapters_with_results >= 2 or (search_mode == "broad" and len(discovery_products) > 0):
+        search_stage_status = "completed"
+    else:
+        search_stage_status = "partially_completed"
+
     stages.append(
         _build_stage(
             "searching_platforms",
             "Searching available platforms",
-            "completed",
-            f"Checked {len(checked_platforms)} platforms with real listings",
+            search_stage_status,
+            f"Retrieved listings from {len(checked_platforms)} platform(s); "
+            f"{sum(1 for p in platform_statuses if p['status'] in {'not_accessible', 'not_supported'})} platform(s) restricted/unsupported",
         )
     )
 
     # Stage 4: Matching equivalent products
+    match_stage_status = "completed" if (verified_cards or pending_cards or alternatives or discovery_products) else "no_results"
     stages.append(
         _build_stage(
             "matching_products",
             "Matching equivalent products",
-            "completed",
-            f"{len(verified_cards) + len(pending_cards)} exact listings, {len(alternatives)} alternatives",
+            match_stage_status,
+            f"{len(verified_cards) + len(pending_cards)} exact listings, {len(alternatives)} alternatives, {len(discovery_products)} discovery items",
         )
     )
 
     # Stage 5: Verifying prices
+    if verified_cards:
+        verify_stage_status = "completed"
+    elif pending_cards:
+        verify_stage_status = "partially_completed"
+    else:
+        verify_stage_status = "no_results"
     stages.append(
         _build_stage(
             "verifying_prices",
             "Verifying prices",
-            "completed",
+            verify_stage_status,
             f"{len(verified_cards)} verified fresh, {len(pending_cards)} unverified/stale",
         )
     )
 
     # Stage 6: Comparing final prices
     verified_cards.sort(key=lambda c: c.get("effective_price") if c.get("effective_price") is not None else float("inf"))
-    lowest_verified = _compute_lowest_verified_price(verified_cards)
+    lowest_verified = _compute_lowest_verified_price(verified_cards) if search_mode == "exact" else None
+    if lowest_verified:
+        compare_stage_status = "completed"
+    elif len(verified_cards) == 1 or discovery_products:
+        compare_stage_status = "partially_completed"
+    else:
+        compare_stage_status = "no_results"
     stages.append(
         _build_stage(
             "comparing_prices",
             "Comparing final prices",
-            "completed",
+            compare_stage_status,
             lowest_verified["label"] if lowest_verified else "Need >= 2 fresh verified listings to confirm lowest price",
         )
     )
 
-    # Build platform coverage for all 10 adapters (honest status for unchecked platforms)
-    search_term = identified.get("product_name") or identified.get("keywords") or clean_query
+    # Unchecked platforms list for direct external search links
     covered_ids = {
         (c.get("platform_id") or "").lower() for c in (verified_cards + pending_cards)
     }
     covered_names = {
         (c.get("platform") or "").lower() for c in (verified_cards + pending_cards)
     }
-    unchecked_platforms: List[Dict[str, Any]] = []
-    for pid, adapter in PLATFORM_ADAPTERS.items():
-        if pid in covered_ids or adapter.display_name.lower() in covered_names:
-            continue
-        unchecked_platforms.append(
-            {
-                "platform_id": pid,
-                "platform": adapter.display_name,
-                "parent_platform": adapter.parent_platform,
-                "service_type": adapter.service_type,
-                "status": "not_checked",
-                "reason": "No verified listing in catalog — search directly on platform",
-                "search_url": adapter.build_search_url(search_term),
-            }
+    unchecked_platforms: List[Dict[str, Any]] = [
+        p
+        for p in platform_statuses
+        if p["platform_id"].lower() not in covered_ids and p["platform"].lower() not in covered_names
+    ]
+
+    # Honest overall search status
+    if lowest_verified or (search_mode == "broad" and len(discovery_products) > 0):
+        overall_status = "completed"
+    elif verified_cards or pending_cards or alternatives:
+        overall_status = "partially_completed"
+    else:
+        overall_status = "no_results"
+
+    empty_reason = None
+    if overall_status == "no_results":
+        empty_reason = (
+            "No live or community-verified listings were retrieved across the 10 supported platforms. "
+            "Quick-commerce platforms (Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now) "
+            "restrict automated scraping, and no verified observations exist in the catalog yet."
         )
 
-    # Stage 7: Preparing results
     last_verified_at = datetime.now(timezone.utc).isoformat()
-    stages.append(_build_stage("preparing_results", "Preparing results", "completed", "Ready"))
+    stages.append(_build_stage("preparing_results", "Preparing results", overall_status, "Ready"))
 
     results_payload: Dict[str, Any] = {
         "search_id": session.id,
         "query": clean_query,
         "query_type": query_type,
+        "search_mode": search_mode,
         "location": location,
-        "status": "completed",
+        "location_validation": location_validation,
+        "status": overall_status,
+        "empty_reason": empty_reason,
         "last_verified_at": last_verified_at,
         "identified_product": identified,
         "checked_platforms_count": len(checked_platforms),
         "checked_platforms": checked_platforms,
+        "platform_statuses": platform_statuses,
         "lowest_verified_price": lowest_verified,
         "verified_listings": verified_cards,
         "pending_listings": pending_cards,
+        "discovery_products": discovery_products,
         "alternatives": alternatives,
         "unchecked_platforms": unchecked_platforms,
     }
 
     session.identified_product_json = _dumps(identified)
-    session.status = "completed"
+    session.status = overall_status
     session.current_stage = "preparing_results"
     session.stages_json = _dumps(stages)
     session.results_json = _dumps(results_payload)
@@ -623,6 +775,48 @@ def follow_up_search(
         verified = [c for c in verified if c.get("effective_price") is None or c["effective_price"] <= cap]
         pending = [c for c in pending if c.get("effective_price") is None or c["effective_price"] <= cap]
         applied_filters["max_budget"] = cap
+
+    # Different quantity / pack size or alternatives query
+    wants_diff_qty = any(w in msg_lower for w in ("quantity", "pack", "size", "larger", "smaller", "litre", "liter", "ml", "kg", "gram"))
+    wants_alts = "alternative" in msg_lower or "similar" in msg_lower or wants_diff_qty
+    if wants_diff_qty:
+        ident = results.get("identified_product", {})
+        brand = ident.get("brand")
+        base_name = ident.get("product_name") or results.get("query") or ""
+        first_token = next((t for t in re.findall(r"[a-zA-Z]+", base_name) if len(t) >= 3), None)
+        stmt = select(Product).where(Product.is_removed.is_(False))
+        if brand:
+            stmt = stmt.where(Product.brand.ilike(f"%{brand}%"))
+        elif first_token:
+            stmt = stmt.where(Product.title.ilike(f"%{first_token}%"))
+        qty_prods = list(db.scalars(stmt.limit(12)).all())
+        existing_alt_ids = {a.get("product_id") for a in alternatives}
+        for qp in qty_prods:
+            if qp.id in existing_alt_ids or qp.id == ident.get("product_id"):
+                continue
+            qlst = db.scalar(select(ProductListing).where(ProductListing.product_id == qp.id))
+            qdeal = db.scalar(
+                select(VerifiedDeal).where(VerifiedDeal.product_id == qp.id, VerifiedDeal.status == "verified")
+            )
+            alternatives.append(
+                {
+                    "product_id": qp.id,
+                    "product_name": qp.title,
+                    "brand": qp.brand,
+                    "quantity": qp.pack_size,
+                    "image_url": qp.image_url,
+                    "match_score": None,
+                    "reason": "Different quantity / pack size",
+                    "effective_price": float(qdeal.effective_price) if qdeal else None,
+                    "currency": "INR",
+                    "platform": qlst.platform if qlst else None,
+                    "original_url": qlst.original_url if qlst else None,
+                    "is_verified": bool(qdeal),
+                }
+            )
+        applied_filters["quantity_variants"] = True
+    elif wants_alts:
+        applied_filters["focus"] = "alternatives"
 
     lowest_verified = _compute_lowest_verified_price(verified)
     updated_results = {
