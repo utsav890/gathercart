@@ -192,13 +192,46 @@ def test_slug_decimal_acronyms_brand_and_category_dedup(db_session):
     assert extract_brand_from_url(myntra_url) == "Levis"
     assert classify_product_category(title="Mens 511 Slim Fit Jeans", url_path="/jeans/levis/").category_slug == "fashion"
 
-    # Category deduplication
+    # Category deduplication: simulate DB with BOTH "Electronics" (slug: electronics)
+    # and "Electronics & Gadgets" (slug: electronics-gadgets) with linked products
+    from app.models.product import Product
+    from app.models.user import User
+
+    test_user = db_session.scalar(select(User))
+    if not test_user:
+        test_user = User(email="cat_seed@example.com", username="cat_seed", password_hash="x")
+        db_session.add(test_user)
+        db_session.flush()
+
+    c_elec = db_session.scalar(select(Category).where(Category.slug == "electronics"))
+    c_elec.name = "Electronics"
+    db_session.flush()
+
+    c_legacy = Category(name="Electronics & Gadgets", slug="electronics-gadgets", icon="cpu")
+    db_session.add(c_legacy)
+    db_session.flush()
+
+    p_legacy = Product(title="Legacy Gadget", created_by=test_user.id, category_id=c_legacy.id)
+    p_short = Product(title="Short Elec", created_by=test_user.id, category_id=c_elec.id)
+    db_session.add_all([p_legacy, p_short])
+    db_session.commit()
+
+    # Must merge cleanly without UniqueViolation and remain idempotent on second call
     ensure_default_categories(db_session)
+    ensure_default_categories(db_session)
+
     cats = db_session.scalars(select(Category)).all()
     slugs = [c.slug for c in cats]
+    names = [c.name for c in cats]
     assert len(slugs) == len(set(slugs))
-    assert "beauty-personal-care" in slugs
-    assert "beauty" not in slugs
+    assert len(names) == len(set(names))
+    assert "electronics-gadgets" not in slugs
+    assert "Electronics & Gadgets" in names
+    assert "Electronics" not in names
+
+    db_session.refresh(p_legacy)
+    db_session.refresh(p_short)
+    assert p_legacy.category_id == p_short.category_id
 
 
 def test_redirect_to_private_ip_blocked_and_timeout_handled():
