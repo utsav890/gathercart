@@ -55,8 +55,8 @@ export default function Layout() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FAF8F5] pb-20 text-stone-900 md:pb-10">
       {/* Sticky Floating Navigation */}
-      <header className="sticky top-0 z-30 w-full px-3 pt-3 sm:px-4">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white/95 px-4 shadow-[0_4px_20px_rgba(17,24,39,0.04)] backdrop-blur-md md:px-5">
+      <header className="sticky top-0 z-30 w-full px-3 pt-3 sm:px-5">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white/95 px-4 shadow-[0_4px_20px_rgba(17,24,39,0.04)] backdrop-blur-md md:px-6">
           <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#075B46] text-white shadow-sm">
               <BookmarkCheck className="h-4.5 w-4.5" />
@@ -196,7 +196,7 @@ export default function Layout() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-[1200px] px-4 py-5 sm:py-7">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7">
         <Outlet />
       </main>
 

@@ -14,6 +14,7 @@ import {
   Tag,
 } from "lucide-react";
 import api from "../api/client";
+import SafeProductImage from "./SafeProductImage";
 
 export function formatPrice(price, currency = "INR") {
   if (price === null || price === undefined) return null;
@@ -137,23 +138,14 @@ export default function ProductCard({
       {/* Product Image */}
       <Link
         to={`/products/${product.id}`}
-        className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100"
+        className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF8F5]"
       >
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.title}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            loading="lazy"
-          />
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-emerald-50/80 to-stone-100 text-emerald-800/40">
-            <Tag className="h-9 w-9" />
-            <span className="mt-1.5 text-xs font-medium text-stone-400">
-              {link?.domain || "Community Find"}
-            </span>
-          </div>
-        )}
+        <SafeProductImage
+          src={product.image_url}
+          alt={product.title}
+          fallbackLabel={link?.domain || link?.platform || "Community Find"}
+          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+        />
       </Link>
 
       {/* Card Body */}

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
+  Award,
+  BadgeCheck,
   Bookmark,
   Clock,
   ExternalLink,
@@ -11,6 +13,7 @@ import {
   MapPin,
   MessageCircle,
   PlusCircle,
+  Scale,
   Search,
   Send,
   ShoppingBag,
@@ -21,6 +24,7 @@ import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
 import ReportModal from "../components/ReportModal";
 import SafeLinkModal from "../components/SafeLinkModal";
+import SafeProductImage from "../components/SafeProductImage";
 import { useAuth } from "../context/AuthContext";
 import { useSafeLink } from "../hooks/useSafeLink";
 import { useUserLocation } from "../hooks/useUserLocation";
@@ -40,6 +44,7 @@ export default function HomeFeedPage() {
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
   const { location: userLocation, detecting: detectingLocation, detectLocation } = useUserLocation();
   const [searchInput, setSearchInput] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState(() => {
     try {
       const saved = localStorage.getItem(RECENT_SEARCHES_KEY);
@@ -48,6 +53,10 @@ export default function HomeFeedPage() {
       return [];
     }
   });
+  const [verifiedDeals, setVerifiedDeals] = useState([]);
+  const [pendingDeals, setPendingDeals] = useState([]);
+  const [dealsLoading, setDealsLoading] = useState(true);
+  const [communityTab, setCommunityTab] = useState("community"); // community | pending
   const [posts, setPosts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [filterBy, setFilterBy] = useState("recent");
@@ -66,7 +75,43 @@ export default function HomeFeedPage() {
 
   useEffect(() => {
     api.get("/products/categories").then((res) => setCategories(res.data)).catch(() => {});
+    Promise.all([api.get("/deals"), api.get("/deals/pending")])
+      .then(([dealsRes, pendingRes]) => {
+        setVerifiedDeals(Array.isArray(dealsRes.data) ? dealsRes.data : []);
+        setPendingDeals(Array.isArray(pendingRes.data) ? pendingRes.data : []);
+      })
+      .catch(() => {
+        setVerifiedDeals([]);
+        setPendingDeals([]);
+      })
+      .finally(() => setDealsLoading(false));
   }, []);
+
+  const autocompleteItems = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    if (!q || /^https?:\/\//i.test(q)) return [];
+    const pool = [
+      ...SEARCH_SUGGESTIONS,
+      ...recentSearches,
+      ...verifiedDeals.map((d) => d.product?.title).filter(Boolean),
+    ];
+    const unique = Array.from(new Set(pool));
+    return unique.filter((item) => item.toLowerCase().includes(q)).slice(0, 5);
+  }, [searchInput, recentSearches, verifiedDeals]);
+
+  const submitSearchQuery = (rawQuery) => {
+    const q = (rawQuery || "").trim();
+    if (!q) return;
+    const nextRecent = [q, ...recentSearches.filter((item) => item !== q)].slice(0, 5);
+    setRecentSearches(nextRecent);
+    try {
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
+    } catch {
+      // ignore storage errors
+    }
+    setSearchFocused(false);
+    navigate(`/search?q=${encodeURIComponent(q)}`);
+  };
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -156,43 +201,34 @@ export default function HomeFeedPage() {
       )}
 
       {/* AI-Powered Smart Product Search Hero */}
-      <section className="rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-white via-[#FAF8F5] to-emerald-50/40 p-5 shadow-sm sm:p-7">
+      <section className="rounded-3xl border border-emerald-900/15 bg-gradient-to-br from-white via-[#FAF8F5] to-[#E8EFE9]/55 p-6 shadow-sm sm:p-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-900 px-3 py-1 text-xs font-semibold text-white">
-              <Sparkles className="h-3.5 w-3.5 text-[#D6B878]" /> GatherCart AI Search
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#075B46] px-3 py-1 text-xs font-semibold text-white">
+              <Sparkles className="h-3.5 w-3.5 text-[#D6B878]" /> AI Product Discovery &amp; Price Comparison
             </span>
-            <h1 className="mt-2.5 font-display text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
-              Discover products. Compare verified prices.
+            <h1 className="mt-3 font-display text-2xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+              Find the lowest verified price across stores with AI
             </h1>
-            <p className="mt-1 text-sm text-stone-600">
-              Compare prices across multiple shopping platforms with AI.
+            <p className="mt-1.5 max-w-2xl text-sm text-stone-600 sm:text-base">
+              Compare prices across multiple shopping platforms with AI, or browse community-shared finds below.
             </p>
           </div>
           <Link
             to="/share"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-emerald-800/20 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-50"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-[#075B46]/25 bg-white px-4 py-2.5 text-sm font-semibold text-[#075B46] shadow-sm transition hover:bg-[#E8EFE9]/60"
           >
             <PlusCircle className="h-4 w-4" />
-            <span>Share a Product</span>
+            <span>Share a Find</span>
           </Link>
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const q = searchInput.trim();
-            if (!q) return;
-            const nextRecent = [q, ...recentSearches.filter((item) => item !== q)].slice(0, 5);
-            setRecentSearches(nextRecent);
-            try {
-              localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
-            } catch {
-              // ignore storage errors
-            }
-            navigate(`/search?q=${encodeURIComponent(q)}`);
+            submitSearchQuery(searchInput);
           }}
-          className="mt-5"
+          className="relative mt-6"
         >
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <div className="relative flex-1">
@@ -205,10 +241,13 @@ export default function HomeFeedPage() {
                 type="text"
                 name="search"
                 value={searchInput}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search any product or paste a shopping link..."
                 aria-label="Search any product or paste a shopping link"
-                className="w-full rounded-2xl border border-stone-200 bg-white py-3.5 pl-12 pr-24 text-sm text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+                autoComplete="off"
+                className="w-full rounded-2xl border border-stone-200 bg-white py-4 pl-12 pr-24 text-sm text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-[#075B46] focus:ring-2 focus:ring-[#075B46]/15 sm:text-base"
               />
               <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
                 {/^https?:\/\//i.test(searchInput.trim()) && (
@@ -227,11 +266,29 @@ export default function HomeFeedPage() {
                   </button>
                 )}
               </div>
+
+              {/* Autocomplete Dropdown */}
+              {searchFocused && autocompleteItems.length > 0 && (
+                <ul className="absolute left-0 right-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-lg">
+                  {autocompleteItems.map((item) => (
+                    <li key={item}>
+                      <button
+                        type="button"
+                        onMouseDown={() => submitSearchQuery(item)}
+                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-stone-700 transition hover:bg-[#E8EFE9]/60 hover:text-[#075B46]"
+                      >
+                        <Search className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                        <span className="truncate">{item}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <button
               type="submit"
               disabled={!searchInput.trim()}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#075B46] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#075B46] px-7 py-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
             >
               <span>Search</span>
               <ArrowRight className="h-4 w-4" />
@@ -239,8 +296,8 @@ export default function HomeFeedPage() {
           </div>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#E8EFE9] px-2.5 py-1 text-xs font-medium text-[#075B46]">
             <MapPin className="h-3 w-3" />
             {userLocation.label ? (
               <span>{userLocation.label}</span>
@@ -256,13 +313,13 @@ export default function HomeFeedPage() {
               </button>
             )}
           </span>
-          <span className="text-xs font-medium text-stone-500">Try:</span>
+          <span className="text-xs font-medium text-stone-500">Popular:</span>
           {SEARCH_SUGGESTIONS.map((suggestion) => (
             <button
               key={suggestion}
               type="button"
-              onClick={() => navigate(`/search?q=${encodeURIComponent(suggestion)}`)}
-              className="rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:border-emerald-700/40 hover:bg-emerald-50/50 hover:text-emerald-900"
+              onClick={() => submitSearchQuery(suggestion)}
+              className="rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:border-[#075B46]/40 hover:bg-[#E8EFE9]/60 hover:text-[#075B46]"
             >
               {suggestion}
             </button>
@@ -276,7 +333,7 @@ export default function HomeFeedPage() {
                 <button
                   key={item}
                   type="button"
-                  onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}
+                  onClick={() => submitSearchQuery(item)}
                   className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600 transition hover:bg-stone-200"
                 >
                   {item.length > 32 ? `${item.slice(0, 32)}...` : item}
@@ -284,6 +341,154 @@ export default function HomeFeedPage() {
               ))}
             </>
           )}
+        </div>
+      </section>
+
+      {/* Dedicated Verified Price Discovery Section */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#075B46]">
+              <Award className="h-3.5 w-3.5" /> Independently Verified
+            </span>
+            <h2 className="mt-0.5 font-display text-xl font-bold text-stone-900 sm:text-2xl">
+              Lowest Verified Prices
+            </h2>
+          </div>
+          <Link
+            to="/deals"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#075B46] hover:underline"
+          >
+            <span>Explore all verified deals</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {dealsLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-72 animate-pulse rounded-2xl bg-stone-200/70" />
+            ))}
+          </div>
+        ) : verifiedDeals.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-stone-300 bg-white p-6 text-center text-sm text-stone-600">
+            <p className="font-semibold text-stone-900">No multi-store verified deals qualified yet.</p>
+            <p className="mt-1 text-xs text-stone-500">
+              Products appear here only when at least two comparable store listings are independently verified and one is strictly cheaper.
+            </p>
+            <Link
+              to="/compare"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#075B46] px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-950"
+            >
+              <Scale className="h-3.5 w-3.5" /> Compare Store Prices
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {verifiedDeals.slice(0, 8).map((deal) => (
+              <article
+                key={deal.id}
+                className="flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#075B46]/40 hover:shadow-md"
+              >
+                <div>
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#FAF8F5]">
+                    <SafeProductImage
+                      src={deal.product?.image_url}
+                      alt={deal.product?.title}
+                      fallbackLabel={deal.platform}
+                    />
+                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#E8EFE9] px-2.5 py-0.5 text-[11px] font-bold text-[#075B46] shadow-sm">
+                      <BadgeCheck className="h-3.5 w-3.5" /> Save {Number(deal.savings_percentage).toFixed(0)}%
+                    </span>
+                    <span className="absolute right-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-800 shadow-sm">
+                      {deal.platform}
+                    </span>
+                  </div>
+
+                  <Link
+                    to={`/products/${deal.product_id}/compare`}
+                    className="mt-3 block font-display text-sm font-bold text-stone-900 line-clamp-2 hover:text-[#075B46]"
+                  >
+                    {deal.product?.title}
+                  </Link>
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    {[deal.product?.brand, deal.product?.pack_size].filter(Boolean).join(" · ") || "Verified product"}
+                  </p>
+                </div>
+
+                <div className="mt-3 border-t border-stone-100 pt-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-lg font-extrabold tabular-nums text-[#075B46]">
+                      {formatPrice(deal.effective_price)}
+                    </span>
+                    <span className="text-xs font-medium text-emerald-700 tabular-nums">
+                      Save {formatPrice(deal.savings_amount)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-stone-500">
+                    <Clock className="h-3 w-3 shrink-0" />
+                    <span>Verified {new Date(deal.verified_at).toLocaleDateString()}</span>
+                  </p>
+                  <div className="mt-3 flex items-center gap-2">
+                    <a
+                      href={deal.cheapest_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#075B46] py-2 text-xs font-semibold text-white transition hover:bg-emerald-950"
+                    >
+                      <span>View Product</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                    <Link
+                      to={`/products/${deal.product_id}/compare`}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                      title="Compare stores"
+                    >
+                      <Scale className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Community Shopping Feed Section Header */}
+      <section className="space-y-3 border-t border-stone-200/80 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-stone-900">
+              Community-Reported Finds &amp; Pending Submissions
+            </h2>
+            <p className="text-xs text-stone-500">
+              Prices shared by community members are labeled separately from independently verified deals.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setCommunityTab("community")}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                communityTab === "community"
+                  ? "bg-[#075B46] text-white"
+                  : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+              }`}
+            >
+              Community Finds ({posts.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommunityTab("pending")}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                communityTab === "pending"
+                  ? "bg-[#075B46] text-white"
+                  : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+              }`}
+            >
+              Pending Verification ({pendingDeals.length})
+            </button>
+          </div>
         </div>
       </section>
 
@@ -343,8 +548,47 @@ export default function HomeFeedPage() {
         </div>
       </section>
 
-      {/* Feed Posts */}
-      {loading ? (
+      {/* Feed Posts or Pending Verification */}
+      {communityTab === "pending" ? (
+        pendingDeals.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center text-sm text-stone-500">
+            No price submissions awaiting verification right now.
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {pendingDeals.map((obs) => (
+              <div
+                key={obs.id}
+                className="flex h-full flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/40 p-4 text-xs"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-stone-800">
+                      {obs.platform}
+                    </span>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">
+                      Awaiting verification
+                    </span>
+                  </div>
+                  <p className="mt-2.5 text-lg font-extrabold text-stone-900 tabular-nums">
+                    {formatPrice(obs.effective_price, obs.currency)}
+                  </p>
+                  {obs.location && <p className="mt-0.5 text-stone-500">Area: {obs.location}</p>}
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-amber-200/60 pt-2.5">
+                  <span className="text-stone-500">{new Date(obs.observed_at).toLocaleDateString()}</span>
+                  <Link
+                    to={`/products/${obs.product_id}/compare`}
+                    className="font-semibold text-[#075B46] hover:underline"
+                  >
+                    Compare &amp; Confirm →
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : loading ? (
         <div className="grid gap-5 md:grid-cols-2">
           {[1, 2].map((n) => (
             <div key={n} className="h-80 animate-pulse rounded-3xl bg-stone-200/70" />
@@ -403,26 +647,22 @@ export default function HomeFeedPage() {
                 </div>
 
                 {/* Product Image */}
-                <Link to={`/products/${prod.id}`} className="relative aspect-[16/10] w-full bg-stone-100">
-                  {prod.image_url ? (
-                    <img
-                      src={prod.image_url}
-                      alt={prod.title}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-50 to-stone-100 text-sm font-medium text-stone-400">
-                      {link?.domain || "Shared Product"}
-                    </div>
-                  )}
+                <Link to={`/products/${prod.id}`} className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF8F5]">
+                  <SafeProductImage
+                    src={prod.image_url}
+                    alt={prod.title}
+                    fallbackLabel={link?.platform || link?.domain || "Community Find"}
+                  />
+                  <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700 shadow-sm">
+                    Community reported
+                  </span>
                 </Link>
 
                 {/* Content */}
                 <div className="flex flex-1 flex-col p-4">
                   <Link
                     to={`/products/${prod.id}`}
-                    className="font-display text-lg font-bold text-stone-900 hover:text-emerald-800"
+                    className="font-display text-base font-bold text-stone-900 line-clamp-2 hover:text-emerald-800"
                   >
                     {prod.title}
                   </Link>

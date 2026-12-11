@@ -128,8 +128,14 @@ describe("GatherCart UI Components", () => {
     expect(input).toHaveAttribute("name", "search");
     expect(screen.getByLabelText("Filter by category")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by store")).toBeInTheDocument();
+    expect(screen.getByText("Lowest Verified Prices")).toBeInTheDocument();
     expect(
-      screen.getByText("Compare prices across multiple shopping platforms with AI.")
+      screen.getByText("Community-Reported Finds & Pending Submissions")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Compare prices across multiple shopping platforms with AI, or browse community-shared finds below."
+      )
     ).toBeInTheDocument();
 
     fireEvent.change(input, {
