@@ -240,3 +240,29 @@ def test_share_product_link_preview_nemotron_enrichment(client, monkeypatch):
     monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
     get_settings.cache_clear()
 
+
+def test_deduplicated_search_query_and_ai_localization():
+    from app.services.ai.nemotron_agent import SYSTEM_SYNTHESIS_PROMPT, sanitize_ai_reply
+    from app.services.discovery.search_query_builder import build_deduplicated_search_query
+
+    assert (
+        build_deduplicated_search_query(
+            "Coolberg",
+            "Coolberg Cranberry Non Alcoholic Beer 330 ml",
+            "330 ml",
+        )
+        == "Coolberg Cranberry Non Alcoholic Beer 330 ml"
+    )
+    assert (
+        build_deduplicated_search_query("Amul", "Taaza   Toned Milk", "1 L")
+        == "Amul Taaza Toned Milk 1 L"
+    )
+
+    assert "Amazon India" in SYSTEM_SYNTHESIS_PROMPT
+    assert "₹" in SYSTEM_SYNTHESIS_PROMPT
+    assert (
+        sanitize_ai_reply('Best 27\\" 144Hz monitors on Flipkart')
+        == 'Best 27" 144Hz monitors on Flipkart'
+    )
+
+

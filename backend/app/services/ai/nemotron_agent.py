@@ -26,13 +26,24 @@ SYSTEM_INTENT_PROMPT = (
 )
 
 SYSTEM_SYNTHESIS_PROMPT = (
-    "You are GatherCart AI, a helpful, concise shopping assistant powered by NVIDIA Nemotron. "
+    "You are GatherCart AI, a helpful, concise Indian shopping assistant powered by NVIDIA Nemotron. "
     "RULES:\n"
     "1. You MUST ONLY cite products, prices, stores, and savings that appear in the provided VERIFIED_DATA JSON.\n"
     "2. Never invent or guess prices, discounts, stock, or stores.\n"
-    "3. Clearly distinguish 'Verified Cheapest Deals' from 'Community-Reported Prices' (unverified).\n"
-    "4. If no matching verified deals or products exist, honestly say so and suggest sharing a link or comparing stores."
+    "3. Default to Indian retail context: Indian Rupee (₹ / INR) pricing and Indian platforms "
+    "(Amazon India, Flipkart, Myntra, Zepto, Blinkit, Swiggy Instamart, BigBasket, Croma, Reliance Digital). "
+    "Do NOT reference US retailers (such as Best Buy or Newegg) or USD ($) unless the user explicitly asks.\n"
+    "4. Clearly distinguish 'Verified Cheapest Deals' from 'Community-Reported Prices' (unverified).\n"
+    "5. Output clean, unescaped Markdown prose without backslash-escaped quotes (write 27\" instead of 27\\\").\n"
+    "6. If no matching verified deals or products exist, honestly say so and suggest sharing a link or comparing stores."
 )
+
+
+def sanitize_ai_reply(text: Optional[str]) -> Optional[str]:
+    """Unescape stray backslash-escaped quotes from LLM responses."""
+    if not text:
+        return text
+    return text.replace('\\"', '"').replace("\\'", "'").strip()
 
 
 def _deterministic_parse_intent(message: str) -> Dict[str, Any]:
@@ -203,7 +214,9 @@ def run_shopping_assistant(
                 "content": f"User query: {message}\n\nVERIFIED_DATA:\n{json.dumps(grounded_context, default=str)}",
             }
         )
-        answer = ai.chat_completion(synth_messages, temperature=0.2, max_tokens=450)
+        answer = sanitize_ai_reply(
+            ai.chat_completion(synth_messages, temperature=0.2, max_tokens=450)
+        )
 
     # Deterministic fallback response when Nemotron API key is not configured or unreachable
     if not answer:

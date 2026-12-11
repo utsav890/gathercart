@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -8,11 +9,13 @@ import {
   FolderHeart,
   Home,
   LogOut,
+  Menu,
   PlusCircle,
   Scale,
   ShieldAlert,
   ShoppingBag,
   User,
+  X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -42,6 +45,7 @@ const MOBILE_NAV_ITEMS = [
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -64,15 +68,15 @@ export default function Layout() {
             </div>
           </NavLink>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-0.5 md:flex lg:gap-1" aria-label="Main navigation">
+          {/* Desktop Navigation (xl+ to prevent clipping on 900px-1200px viewports) */}
+          <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Main navigation">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={to === "/"}
                 className={({ isActive }) =>
-                  `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors lg:px-3 ${
+                  `flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
                     isActive
                       ? "bg-[#E8EFE9] font-semibold text-[#075B46]"
                       : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
@@ -87,20 +91,20 @@ export default function Layout() {
               <NavLink
                 to="/moderation"
                 className={({ isActive }) =>
-                  `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors ${
+                  `flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
                     isActive
                       ? "bg-amber-700 text-white"
                       : "text-amber-800 hover:bg-amber-50"
                   }`
                 }
               >
-                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                 <span>Moderate</span>
               </NavLink>
             )}
           </nav>
 
-          {/* Auth Actions */}
+          {/* Auth Actions + Medium/Mobile Drawer Toggle */}
           <div className="flex shrink-0 items-center gap-2">
             {user ? (
               <div className="flex items-center gap-2">
@@ -109,7 +113,7 @@ export default function Layout() {
                 </span>
                 <button
                   onClick={handleLogout}
-                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
                   title="Sign out"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" />
@@ -132,8 +136,59 @@ export default function Layout() {
                 </NavLink>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 text-stone-700 transition hover:bg-stone-100 xl:hidden"
+            >
+              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Responsive Drawer Menu for < 1280px viewports */}
+        {menuOpen && (
+          <div className="mx-auto mt-2 max-w-[1200px] rounded-2xl border border-stone-200 bg-white p-3 shadow-lg xl:hidden">
+            <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-5" aria-label="Menu navigation">
+              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === "/"}
+                  onClick={() => setMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-[#E8EFE9] font-semibold text-[#075B46]"
+                        : "text-stone-700 hover:bg-stone-100"
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </NavLink>
+              ))}
+              {user && ["admin", "moderator"].includes(user.role) && (
+                <NavLink
+                  to="/moderation"
+                  onClick={() => setMenuOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-amber-700 text-white"
+                        : "text-amber-800 hover:bg-amber-50"
+                    }`
+                  }
+                >
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Moderate</span>
+                </NavLink>
+              )}
+            </nav>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}

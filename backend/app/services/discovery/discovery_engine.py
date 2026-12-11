@@ -6,7 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.models.deals import PriceObservation, ProductListing
 from app.models.product import Product
-from app.services.discovery.search_query_builder import build_platform_search_links
+from app.services.discovery.search_query_builder import (
+    build_deduplicated_search_query,
+    build_platform_search_links,
+)
 from app.services.product_matching.product_matcher import match_products
 
 QUALIFYING_STATUSES = {"verified", "community_confirmed"}
@@ -113,7 +116,7 @@ def get_product_comparison(db: Session, product: Product, location: str | None =
                 }
             )
 
-    query_text = " ".join(p for p in (product.brand, product.title, product.pack_size) if p)
+    query_text = build_deduplicated_search_query(product.brand, product.title, product.pack_size)
     search_links = build_platform_search_links(query_text, exclude_platforms=checked_platforms)
 
     return {

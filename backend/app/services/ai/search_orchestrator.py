@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models.deals import PriceObservation, ProductListing, SearchSession, VerifiedDeal
 from app.models.product import Product, ProductLink
 from app.services.ai.base_provider import BaseAIProvider
-from app.services.ai.nemotron_agent import URL_RE, _deterministic_parse_intent
+from app.services.ai.nemotron_agent import URL_RE, _deterministic_parse_intent, sanitize_ai_reply
 from app.services.ai.nemotron_provider import NemotronProvider
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
 from app.services.discovery.discovery_engine import get_product_comparison
@@ -32,9 +32,12 @@ SEARCH_NLU_PROMPT = (
 )
 
 FOLLOWUP_SYSTEM_PROMPT = (
-    "You are GatherCart AI explaining or refining a multi-platform product search. "
-    "RULES: Only cite prices, stores, fees, and products present in the VERIFIED_SEARCH_DATA JSON. "
-    "Never fabricate prices, availability, or savings. Keep your answer concise (2-4 sentences)."
+    "You are GatherCart AI explaining or refining a multi-platform Indian shopping search. "
+    "RULES: Only cite prices (in ₹ / INR unless specified), Indian stores (Amazon India, Flipkart, Myntra, "
+    "Zepto, Blinkit, Swiggy Instamart, BigBasket, Croma, Reliance Digital), fees, and products present in the "
+    "VERIFIED_SEARCH_DATA JSON. Never reference US retailers (Best Buy, Newegg) or USD ($). "
+    "Never fabricate prices, availability, or savings. Output clean unescaped prose without backslash-escaped "
+    "quotes (write 27\" instead of 27\\\"). Keep your answer concise (2-4 sentences)."
 )
 
 
@@ -641,13 +644,15 @@ def follow_up_search(
             "alternatives_count": len(alternatives),
             "applied_filters": applied_filters,
         }
-        reply = ai.chat_completion(
-            [
-                {"role": "system", "content": FOLLOWUP_SYSTEM_PROMPT},
-                {"role": "user", "content": f"Question: {message}\n\nVERIFIED_SEARCH_DATA:\n{_dumps(summary_data)}"},
-            ],
-            temperature=0.2,
-            max_tokens=220,
+        reply = sanitize_ai_reply(
+            ai.chat_completion(
+                [
+                    {"role": "system", "content": FOLLOWUP_SYSTEM_PROMPT},
+                    {"role": "user", "content": f"Question: {message}\n\nVERIFIED_SEARCH_DATA:\n{_dumps(summary_data)}"},
+                ],
+                temperature=0.2,
+                max_tokens=220,
+            )
         )
 
     if not reply:

@@ -1,6 +1,34 @@
-from typing import Dict, List
+import re
+from typing import Dict, List, Optional
 
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
+
+
+def build_deduplicated_search_query(
+    brand: Optional[str],
+    title: Optional[str],
+    pack_size: Optional[str] = None,
+) -> str:
+    """Build a clean search query without duplicating brand prefix or pack size."""
+    clean_title = " ".join((title or "").split())
+    clean_brand = " ".join((brand or "").split())
+    clean_pack = " ".join((pack_size or "").split())
+
+    parts: List[str] = []
+    if clean_brand:
+        if not clean_title or not re.match(rf"^{re.escape(clean_brand)}\b", clean_title, re.IGNORECASE):
+            parts.append(clean_brand)
+    if clean_title:
+        parts.append(clean_title)
+
+    combined = " ".join(parts).strip()
+    if clean_pack:
+        compact_combined = re.sub(r"\s+", "", combined).lower()
+        compact_pack = re.sub(r"\s+", "", clean_pack).lower()
+        if compact_pack and compact_pack not in compact_combined:
+            combined = f"{combined} {clean_pack}".strip()
+
+    return " ".join(combined.split())
 
 
 def build_platform_search_links(query: str, exclude_platforms: set[str] | None = None) -> List[Dict[str, str]]:
