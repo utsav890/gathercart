@@ -7,9 +7,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.routes import auth, cart, collections, link_preview, lists, media, moderation, products, social
+from app.api.routes import auth, cart, collections, deals, link_preview, lists, media, moderation, products, social
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine, get_db
+from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.seed import ensure_default_categories
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,11 @@ async def lifespan(_app: FastAPI):
             ensure_default_categories(db)
     except SQLAlchemyError as exc:
         logger.error("Database startup initialization failed: %s", exc)
+    if settings.environment != "test":
+        start_scheduler()
     yield
+    if settings.environment != "test":
+        stop_scheduler()
 
 
 app = FastAPI(
@@ -72,3 +77,4 @@ app.include_router(lists.router, prefix=api_prefix)
 app.include_router(moderation.router, prefix=api_prefix)
 app.include_router(media.router, prefix=api_prefix)
 app.include_router(link_preview.router, prefix=api_prefix)
+app.include_router(deals.router, prefix=api_prefix)

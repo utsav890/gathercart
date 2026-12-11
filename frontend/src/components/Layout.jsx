@@ -3,10 +3,12 @@ import {
   Bell,
   BookmarkCheck,
   Compass,
+  Flame,
   FolderHeart,
   Home,
   LogOut,
   PlusCircle,
+  Scale,
   ShieldAlert,
   ShoppingBag,
   User,
@@ -15,11 +17,23 @@ import { useAuth } from "../context/AuthContext";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/deals", label: "Hot Deals", icon: Flame },
   { to: "/discover", label: "Discover", icon: Compass },
+  { to: "/compare", label: "Compare", icon: Scale },
   { to: "/share", label: "Share", icon: PlusCircle },
   { to: "/collections", label: "Collections", icon: FolderHeart },
   { to: "/lists", label: "My Lists", icon: ShoppingBag },
   { to: "/notifications", label: "Alerts", icon: Bell },
+  { to: "/profile", label: "Profile", icon: User },
+];
+
+const MOBILE_NAV_ITEMS = [
+  { to: "/", label: "Home", icon: Home },
+  { to: "/deals", label: "Deals", icon: Flame },
+  { to: "/discover", label: "Explore", icon: Compass },
+  { to: "/share", label: "Share", icon: PlusCircle },
+  { to: "/compare", label: "Compare", icon: Scale },
+  { to: "/lists", label: "Lists", icon: ShoppingBag },
   { to: "/profile", label: "Profile", icon: User },
 ];
 
@@ -134,7 +148,7 @@ export default function Layout() {
         aria-label="Mobile navigation"
       >
         <div className="grid grid-cols-7 px-1 py-1.5">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {MOBILE_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}

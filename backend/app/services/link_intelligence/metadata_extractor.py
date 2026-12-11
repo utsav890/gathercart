@@ -1,10 +1,10 @@
 from dataclasses import dataclass
-from html.parser import HTMLParser
 import json
 import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin
 
+from bs4 import BeautifulSoup
 import httpx
 
 from app.services.link_intelligence.image_extractor import extract_valid_image
@@ -27,47 +27,43 @@ NEXT_DATA_RE = re.compile(
 )
 
 
-class _MetaHTMLParser(HTMLParser):
-    """Minimal, non-executing HTML metadata parser for <title>, <meta>, and <link> tags."""
+def _parse_html_with_bs4(html_text: str) -> tuple[Dict[str, str], Optional[str], List[str]]:
+    """Extract meta tags, page title, and candidate product <img> URLs using BeautifulSoup4."""
+    soup = BeautifulSoup(html_text or "", "html.parser")
+    meta: Dict[str, str] = {}
 
-    def __init__(self):
-        super().__init__()
-        self.meta: Dict[str, str] = {}
-        self.in_title = False
-        self.title_parts: list[str] = []
+    for tag in soup.find_all("meta"):
+        key = (tag.get("property") or tag.get("name") or "").strip().lower()
+        itemprop = (tag.get("itemprop") or "").strip().lower()
+        content = (tag.get("content") or "").strip()
+        if key and content and key not in meta:
+            meta[key] = content
+        if itemprop and content and f"itemprop:{itemprop}" not in meta:
+            meta[f"itemprop:{itemprop}"] = content
 
-    def handle_starttag(self, tag: str, attrs):
-        tag_l = tag.lower()
-        if tag_l == "title":
-            self.in_title = True
-        elif tag_l == "meta":
-            attr_map = {k.lower(): (v or "") for k, v in attrs if k}
-            key = (attr_map.get("property") or attr_map.get("name") or "").strip().lower()
-            itemprop = attr_map.get("itemprop", "").strip().lower()
-            content = attr_map.get("content", "").strip()
-            if key and content and key not in self.meta:
-                self.meta[key] = content
-            if itemprop and content and f"itemprop:{itemprop}" not in self.meta:
-                self.meta[f"itemprop:{itemprop}"] = content
-        elif tag_l == "link":
-            attr_map = {k.lower(): (v or "") for k, v in attrs if k}
-            rel = attr_map.get("rel", "").strip().lower()
-            href = attr_map.get("href", "").strip()
-            if rel == "image_src" and href and "link:image_src" not in self.meta:
-                self.meta["link:image_src"] = href
+    for link in soup.find_all("link"):
+        rel = " ".join(link.get("rel") or []).lower()
+        href = (link.get("href") or "").strip()
+        if "image_src" in rel and href and "link:image_src" not in meta:
+            meta["link:image_src"] = href
 
-    def handle_endtag(self, tag: str):
-        if tag.lower() == "title":
-            self.in_title = False
+    title_tag = soup.find("title")
+    page_title = title_tag.get_text(strip=True) if title_tag else None
 
-    def handle_data(self, data: str):
-        if self.in_title and data:
-            self.title_parts.append(data)
+    # Candidate product <img> URLs (skip icons/logos/1x1 trackers)
+    img_candidates: List[str] = []
+    for img in soup.find_all("img"):
+        src = (img.get("src") or img.get("data-src") or "").strip()
+        if not src or src.startswith("data:"):
+            continue
+        low = src.lower()
+        if any(skip in low for skip in ("sprite", "favicon", "logo", "icon", "1x1", "pixel")):
+            continue
+        img_candidates.append(src)
+        if len(img_candidates) >= 8:
+            break
 
-    @property
-    def page_title(self) -> Optional[str]:
-        joined = "".join(self.title_parts).strip()
-        return joined or None
+    return meta, page_title or None, img_candidates
 
 
 @dataclass
@@ -141,13 +137,7 @@ def _extract_next_data_hints(html_text: str) -> Dict[str, Any]:
 
 def extract_metadata_from_html(html_text: str, base_url: str) -> ExtractedMetadata:
     """Extract product metadata from HTML strictly in priority order: JSON-LD -> OpenGraph -> HTML meta -> SSR hints."""
-    parser = _MetaHTMLParser()
-    try:
-        parser.feed(html_text or "")
-    except Exception:
-        pass
-
-    og_meta = parser.meta
+    og_meta, page_title, img_candidates = _parse_html_with_bs4(html_text)
     jsonld = parse_jsonld_product(html_text or "")
     next_hints = _extract_next_data_hints(html_text or "")
 
@@ -156,7 +146,7 @@ def extract_metadata_from_html(html_text: str, base_url: str) -> ExtractedMetada
         or og_meta.get("og:title")
         or og_meta.get("twitter:title")
         or next_hints.get("name")
-        or parser.page_title
+        or page_title
     )
     raw_desc = jsonld.get("description") or og_meta.get("og:description") or og_meta.get("description")
     raw_brand = (
@@ -174,7 +164,7 @@ def extract_metadata_from_html(html_text: str, base_url: str) -> ExtractedMetada
         jsonld_images=jsonld.get("images") or [],
         og_meta=og_meta,
         base_url=base_url,
-        extra_images=next_hints.get("images") or [],
+        extra_images=(next_hints.get("images") or []) + img_candidates,
     )
     price = extract_structured_price(
         jsonld_offers=(jsonld.get("offers") or []) + (next_hints.get("offers") or []),
@@ -185,7 +175,7 @@ def extract_metadata_from_html(html_text: str, base_url: str) -> ExtractedMetada
         source = "jsonld"
     elif og_meta.get("og:title"):
         source = "opengraph"
-    elif parser.page_title or og_meta.get("description"):
+    elif page_title or og_meta.get("description"):
         source = "html_meta"
     else:
         source = "unavailable"

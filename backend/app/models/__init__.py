@@ -1,4 +1,12 @@
 from app.models.collection import Collection, CollectionItem, CollectionSave
+from app.models.deals import (
+    DealConfirmation,
+    DealReport,
+    PriceObservation,
+    ProductListing,
+    SharedProduct,
+    VerifiedDeal,
+)
 from app.models.moderation import ModerationAction, Report
 from app.models.product import Category, PriceReport, Product, ProductLink, SavedProduct
 from app.models.shopping import OrganizerCartItem, ShoppingList, ShoppingListItem, ShoppingListMember
@@ -27,4 +35,10 @@ __all__ = [
     "ShoppingListItem",
     "Report",
     "ModerationAction",
+    "ProductListing",
+    "PriceObservation",
+    "VerifiedDeal",
+    "DealConfirmation",
+    "DealReport",
+    "SharedProduct",
 ]
