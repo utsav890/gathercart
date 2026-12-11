@@ -4,6 +4,7 @@ from app.models.deals import (
     DealReport,
     PriceObservation,
     ProductListing,
+    SearchSession,
     SharedProduct,
     VerifiedDeal,
 )
@@ -41,4 +42,5 @@ __all__ = [
     "DealConfirmation",
     "DealReport",
     "SharedProduct",
+    "SearchSession",
 ]

@@ -123,3 +123,25 @@ class SharedProduct(Base):
     share_slug: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     shared_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SearchSession(Base):
+    __tablename__ = "search_sessions"
+    __table_args__ = (
+        Index("ix_search_sessions_normalized_created", "normalized_query", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    raw_query: Mapped[str] = mapped_column(String(1024), nullable=False)
+    normalized_query: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
+    query_type: Mapped[str] = mapped_column(String(20), default="natural_language", nullable=False)
+    location: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    identified_product_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="completed", nullable=False)
+    current_stage: Mapped[str] = mapped_column(String(64), default="preparing_results", nullable=False)
+    stages_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    results_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+

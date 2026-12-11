@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowRight,
   Bookmark,
+  Clock,
   ExternalLink,
   Flag,
   Heart,
+  Link2,
   MessageCircle,
   PlusCircle,
+  Search,
   Send,
   ShoppingBag,
   Sparkles,
+  X,
 } from "lucide-react";
 import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
@@ -19,10 +24,27 @@ import { useAuth } from "../context/AuthContext";
 import { useSafeLink } from "../hooks/useSafeLink";
 
 const PLATFORMS = ["All", "Amazon", "Flipkart", "Zepto", "Blinkit", "Myntra", "Nykaa", "Other"];
+const SEARCH_SUGGESTIONS = [
+  "Amul Taaza milk 1 litre",
+  "Wireless mouse under ₹1,000",
+  "Cheapest 5-star AC under ₹35,000",
+  "Compare Maggi 70g prices",
+];
+const RECENT_SEARCHES_KEY = "gathercart_recent_searches";
 
 export default function HomeFeedPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
+  const [searchInput, setSearchInput] = useState("");
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      const saved = localStorage.getItem(RECENT_SEARCHES_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [posts, setPosts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [filterBy, setFilterBy] = useState("recent");
@@ -130,26 +152,119 @@ export default function HomeFeedPage() {
         </div>
       )}
 
-      {/* Hero / Quick Share Banner */}
-      <section className="flex flex-col justify-between gap-4 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:p-6">
-        <div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-            <Sparkles className="h-3.5 w-3.5" /> Community Shopping Feed
-          </span>
-          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-stone-900">
-            Discover what friends are finding
-          </h1>
-          <p className="mt-1 text-sm text-stone-500">
-            Real product links, community-reported prices, and shared shopping lists.
-          </p>
+      {/* AI-Powered Smart Product Search Hero */}
+      <section className="rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-white via-[#FAF8F5] to-emerald-50/40 p-5 shadow-sm sm:p-7">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-900 px-3 py-1 text-xs font-semibold text-white">
+              <Sparkles className="h-3.5 w-3.5 text-[#D6B878]" /> GatherCart AI Search
+            </span>
+            <h1 className="mt-2.5 font-display text-2xl font-bold tracking-tight text-stone-900 sm:text-3xl">
+              Discover products. Compare verified prices.
+            </h1>
+            <p className="mt-1 text-sm text-stone-600">
+              Compare prices across multiple shopping platforms with AI.
+            </p>
+          </div>
+          <Link
+            to="/share"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-emerald-800/20 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-50"
+          >
+            <PlusCircle className="h-4 w-4" />
+            <span>Share a Product</span>
+          </Link>
         </div>
-        <Link
-          to="/share"
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900"
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = searchInput.trim();
+            if (!q) return;
+            const nextRecent = [q, ...recentSearches.filter((item) => item !== q)].slice(0, 5);
+            setRecentSearches(nextRecent);
+            try {
+              localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
+            } catch {
+              // ignore storage errors
+            }
+            navigate(`/search?q=${encodeURIComponent(q)}`);
+          }}
+          className="mt-5"
         >
-          <PlusCircle className="h-4 w-4" />
-          <span>Share a Product</span>
-        </Link>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="relative flex-1">
+              {/^https?:\/\//i.test(searchInput.trim()) ? (
+                <Link2 className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-emerald-700" />
+              ) : (
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
+              )}
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search any product or paste a shopping link..."
+                aria-label="Search any product or paste a shopping link"
+                className="w-full rounded-2xl border border-stone-200 bg-white py-3.5 pl-12 pr-24 text-sm text-stone-900 shadow-sm outline-none transition placeholder:text-stone-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15"
+              />
+              <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+                {/^https?:\/\//i.test(searchInput.trim()) && (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    URL
+                  </span>
+                )}
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    aria-label="Clear search"
+                    className="rounded-full p-1 text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={!searchInput.trim()}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#075B46] px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-950 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>Search</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </form>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-stone-500">Try:</span>
+          {SEARCH_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => navigate(`/search?q=${encodeURIComponent(suggestion)}`)}
+              className="rounded-full border border-stone-200 bg-white px-3 py-1 text-xs font-medium text-stone-700 transition hover:border-emerald-700/40 hover:bg-emerald-50/50 hover:text-emerald-900"
+            >
+              {suggestion}
+            </button>
+          ))}
+          {recentSearches.length > 0 && (
+            <>
+              <span className="ml-1 inline-flex items-center gap-1 text-xs font-medium text-stone-400">
+                <Clock className="h-3 w-3" /> Recent:
+              </span>
+              {recentSearches.slice(0, 3).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}
+                  className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600 transition hover:bg-stone-200"
+                >
+                  {item.length > 32 ? `${item.slice(0, 32)}...` : item}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
       </section>
 
       {/* Filters */}

@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
-from typing import Dict, Optional
+import json
+import re
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
+from app.services.ai.nemotron_provider import NemotronProvider
 from app.services.link_intelligence.category_classifier import classify_product_category
 from app.services.link_intelligence.duplicate_detector import detect_duplicate_product
 from app.services.link_intelligence.metadata_extractor import (
@@ -19,6 +22,50 @@ from app.services.link_intelligence.product_normalizer import (
 from app.services.link_intelligence.store_detector import StoreInfo, detect_store
 from app.services.link_intelligence.url_validator import ValidatedLink, validate_product_url
 from app.services.serializers import build_product_summary
+
+
+NEMOTRON_LINK_PROMPT = (
+    "You are GatherCart's Smart Product Link Intelligence extractor. "
+    "Given a shopping product URL, store name, and any extracted metadata, extract a strict JSON object with keys: "
+    "title (string or null), brand (string or null), category (string or null), description (string or null), "
+    "variant (string or null), pack_size (string or null), tags (comma-separated string of 2-5 keywords or null). "
+    "RULES: Only infer from the provided URL and metadata. Never invent prices, image URLs, or availability. Return ONLY valid JSON."
+)
+
+
+def _enrich_metadata_with_nemotron(
+    raw_url: str,
+    store_name: str,
+    meta: ExtractedMetadata,
+) -> Optional[Dict[str, Any]]:
+    provider = NemotronProvider()
+    if not provider.is_configured:
+        return None
+    context = {
+        "url": raw_url,
+        "store": store_name,
+        "title": meta.title,
+        "brand": meta.brand,
+        "description": meta.description,
+        "raw_category": meta.raw_category,
+        "variant": meta.variant,
+        "pack_size": meta.pack_size,
+    }
+    try:
+        raw = provider.chat_completion(
+            [
+                {"role": "system", "content": NEMOTRON_LINK_PROMPT},
+                {"role": "user", "content": json.dumps(context)},
+            ],
+            temperature=0.0,
+            max_tokens=260,
+        )
+        if not raw:
+            return None
+        m = re.search(r"\{.*\}", raw, re.DOTALL)
+        return json.loads(m.group(0) if m else raw)
+    except Exception:
+        return None
 
 
 def generate_link_preview(
@@ -79,6 +126,30 @@ def generate_link_preview(
         if url_brand:
             meta.brand = url_brand
             inferred_brand = True
+
+    ai_enriched = False
+    ai_tags: Optional[str] = None
+    ai_data = _enrich_metadata_with_nemotron(validated.original_url, store.store_name, meta)
+    if ai_data:
+        ai_enriched = True
+        if (not meta.title or inferred_from_slug) and ai_data.get("title"):
+            meta.title = str(ai_data["title"]).strip()[:200]
+            inferred_from_slug = False
+        if not meta.brand and ai_data.get("brand"):
+            meta.brand = str(ai_data["brand"]).strip()[:100]
+            inferred_brand = False
+        if not meta.description and ai_data.get("description"):
+            meta.description = str(ai_data["description"]).strip()[:600]
+        if not meta.variant and ai_data.get("variant"):
+            meta.variant = str(ai_data["variant"]).strip()[:100]
+        if not meta.pack_size and ai_data.get("pack_size"):
+            meta.pack_size = str(ai_data["pack_size"]).strip()[:80]
+        if not meta.raw_category and ai_data.get("category"):
+            meta.raw_category = str(ai_data["category"]).strip()[:100]
+        if ai_data.get("tags"):
+            tags_val = ai_data["tags"]
+            ai_tags = ", ".join(tags_val) if isinstance(tags_val, list) else str(tags_val)
+            ai_tags = ai_tags.strip()[:300] or None
 
     classification = classify_product_category(
         title=meta.title,
@@ -156,6 +227,8 @@ def generate_link_preview(
             "gtin": meta.gtin,
             "variant": meta.variant,
             "pack_size": meta.pack_size,
+            "tags": ai_tags,
+            "ai_enriched": ai_enriched,
             "price": price_amount,
             "currency": price_currency,
             "price_type": price_type,

@@ -1,9 +1,21 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import SafeLinkModal from "../components/SafeLinkModal";
 import SmartLinkPreview, { ExtractionProgressSteps } from "../components/SmartLinkPreview";
+import HomeFeedPage from "../pages/HomeFeedPage";
+
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({ user: null }),
+}));
+
+vi.mock("../api/client", () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({ data: [] }),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}));
 
 describe("GatherCart UI Components", () => {
   it("renders ProductCard with community-reported price disclaimer and store badge", () => {
@@ -102,5 +114,24 @@ describe("GatherCart UI Components", () => {
     expect(screen.getByText("Manual completion ready")).toBeInTheDocument();
     expect(screen.getByText("User Edited Kettle")).toBeInTheDocument();
     expect(screen.getByText("₹799")).toBeInTheDocument();
+  });
+
+  it("renders HomeFeedPage AI smart search bar with URL detection", async () => {
+    render(
+      <MemoryRouter>
+        <HomeFeedPage />
+      </MemoryRouter>
+    );
+
+    const input = screen.getByPlaceholderText("Search any product or paste a shopping link...");
+    expect(input).toBeInTheDocument();
+    expect(
+      screen.getByText("Compare prices across multiple shopping platforms with AI.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(input, {
+      target: { value: "https://www.zepto.com/pn/amul-taaza-milk/pvid/123" },
+    });
+    expect(screen.getByText("URL")).toBeInTheDocument();
   });
 });

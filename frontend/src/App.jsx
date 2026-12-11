@@ -15,6 +15,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import ProductDetailPage from "./pages/ProductDetailPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
+import SearchResultsPage from "./pages/SearchResultsPage";
 import SharedDealPage from "./pages/SharedDealPage";
 import ShareProductPage from "./pages/ShareProductPage";
 import ShoppingListDetailPage from "./pages/ShoppingListDetailPage";
@@ -26,6 +27,7 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route path="/" element={<HomeFeedPage />} />
+            <Route path="/search" element={<SearchResultsPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/deals" element={<HotDealsPage />} />
             <Route path="/discover" element={<DiscoverPage />} />

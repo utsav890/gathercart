@@ -130,6 +130,7 @@ export default function ShareProductPage() {
       pack_size: "",
       observed_price: "",
       description: "",
+      tags: "",
     }));
 
     try {
@@ -149,6 +150,7 @@ export default function ShareProductPage() {
         platform: normalizePlatformOption(data.store?.store_name),
         variant: det.variant || "",
         pack_size: det.pack_size || "",
+        tags: det.tags || "",
         observed_price: det.price ? String(det.price) : "",
         currency: det.currency || prev.currency,
       }));
