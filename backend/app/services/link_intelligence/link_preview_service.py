@@ -12,6 +12,7 @@ from app.services.link_intelligence.metadata_extractor import (
     fetch_public_html,
 )
 from app.services.link_intelligence.product_normalizer import (
+    extract_brand_from_url,
     extract_pack_size,
     extract_title_from_url_slug,
 )
@@ -62,7 +63,7 @@ def generate_link_preview(
             meta.status = "error"
             meta.failure_reason = str(exc)
 
-    # Fallback: infer readable title & pack size from URL slug when metadata title is missing
+    # Fallback: infer readable title, brand & pack size from URL slug when metadata is missing
     inferred_from_slug = False
     if not meta.title:
         slug_title = extract_title_from_url_slug(validated.original_url)
@@ -72,11 +73,19 @@ def generate_link_preview(
             if not meta.pack_size:
                 meta.pack_size = extract_pack_size(slug_title)
 
+    inferred_brand = False
+    if not meta.brand:
+        url_brand = extract_brand_from_url(validated.original_url, meta.title)
+        if url_brand:
+            meta.brand = url_brand
+            inferred_brand = True
+
     classification = classify_product_category(
         title=meta.title,
         description=meta.description,
         raw_category=meta.raw_category,
         brand=meta.brand,
+        url_path=urlparse(validated.original_url).path,
     )
 
     dup = detect_duplicate_product(
@@ -105,7 +114,7 @@ def generate_link_preview(
         "store": "auto_detected" if store.store_id != "other" else "needs_review",
         "title": title_status,
         "description": "auto_detected" if meta.description else "unavailable",
-        "brand": "auto_detected" if meta.brand else "unavailable",
+        "brand": "needs_review" if inferred_brand else ("auto_detected" if meta.brand else "unavailable"),
         "image_url": "auto_detected" if meta.image_url else "unavailable",
         "category": "auto_detected" if classification.category_slug != "other" else "needs_review",
         "price": "auto_detected" if price_amount is not None else "unavailable",

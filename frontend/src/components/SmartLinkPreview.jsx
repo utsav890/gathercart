@@ -108,7 +108,22 @@ export function ExtractionProgressSteps({ analyzing, preview }) {
   );
 }
 
-export default function SmartLinkPreview({ preview, form }) {
+export default function SmartLinkPreview({ preview, form, analyzing = false }) {
+  if (analyzing) {
+    return (
+      <div className="overflow-hidden rounded-3xl border border-[#D6B878]/50 bg-white p-5 shadow-sm">
+        <div className="grid animate-pulse gap-4 sm:grid-cols-12">
+          <div className="aspect-[4/3] rounded-2xl bg-stone-200/80 sm:col-span-4" />
+          <div className="space-y-3 sm:col-span-8">
+            <div className="h-5 w-24 rounded-full bg-stone-200" />
+            <div className="h-6 w-3/4 rounded-xl bg-stone-200" />
+            <div className="h-4 w-1/3 rounded-xl bg-stone-200" />
+            <div className="h-12 w-full rounded-xl bg-stone-100" />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!preview && !form.title) return null;
 
   const displayTitle = form.title || preview?.detected?.title || "Untitled Product";
@@ -116,7 +131,7 @@ export default function SmartLinkPreview({ preview, form }) {
   const displayImage = form.image_url || preview?.detected?.image_url;
   const displayPrice = form.observed_price || preview?.detected?.price;
   const displayCurrency = form.currency || preview?.detected?.currency || "INR";
-  const storeName = form.platform || preview?.store?.store_name || "Store";
+  const storeName = preview?.store?.store_name || form.platform || "Store";
 
   return (
     <div className="overflow-hidden rounded-3xl border border-[#D6B878]/50 bg-white shadow-sm">

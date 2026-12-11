@@ -164,9 +164,41 @@ def test_category_classifier():
     c1 = classify_product_category(title="Sony WH-1000XM5 Wireless Headphones", brand="Sony")
     assert c1.category_slug == "electronics"
     c2 = classify_product_category(title="Matte Lipstick Set", raw_category="Beauty")
-    assert c2.category_slug == "beauty"
+    assert c2.category_slug == "beauty-personal-care"
     c3 = classify_product_category(title="Unrecognized Mystery Item 9000")
     assert c3.category_slug == "other"
+
+
+def test_slug_decimal_acronyms_brand_and_category_dedup(db_session):
+    from app.services.link_intelligence.product_normalizer import (
+        extract_brand_from_url,
+        extract_pack_size,
+        extract_title_from_url_slug,
+    )
+    from app.services.seed import ensure_default_categories
+    from app.models.product import Category
+    from sqlalchemy import select
+
+    # Decimal unit + acronym preservation
+    title = extract_title_from_url_slug(
+        "https://www.amazon.in/pigeon-led-electric-kettle-1-5-ltr/dp/B09KTL1234"
+    )
+    assert title == "Pigeon LED Electric Kettle 1.5 Ltr"
+    assert extract_pack_size(title) == "1.5 Ltr"
+    assert extract_brand_from_url("https://www.amazon.in/pigeon-led-electric-kettle-1-5-ltr/dp/B09KTL1234", title) == "Pigeon"
+
+    # Myntra structured path brand & category
+    myntra_url = "https://www.myntra.com/jeans/levis/levis-mens-511-slim-fit-jeans/12345678/buy"
+    assert extract_brand_from_url(myntra_url) == "Levis"
+    assert classify_product_category(title="Mens 511 Slim Fit Jeans", url_path="/jeans/levis/").category_slug == "fashion"
+
+    # Category deduplication
+    ensure_default_categories(db_session)
+    cats = db_session.scalars(select(Category)).all()
+    slugs = [c.slug for c in cats]
+    assert len(slugs) == len(set(slugs))
+    assert "beauty-personal-care" in slugs
+    assert "beauty" not in slugs
 
 
 def test_redirect_to_private_ip_blocked_and_timeout_handled():
