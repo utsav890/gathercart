@@ -16,11 +16,13 @@ import api from "../api/client";
 import SafeLinkModal from "../components/SafeLinkModal";
 import { useAuth } from "../context/AuthContext";
 import { useSafeLink } from "../hooks/useSafeLink";
+import { useToast } from "../context/ToastContext";
 
 export default function ShoppingListDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
+  const { success: showToast, error: showError, warning: showWarning } = useToast();
   const [list, setList] = useState(null);
   const [loading, setLoading] = useState(true);
   const [inviteIdent, setInviteIdent] = useState("");
@@ -28,12 +30,6 @@ export default function ShoppingListDetailPage() {
   const [commentText, setCommentText] = useState({});
   const [productsForAdd, setProductsForAdd] = useState([]);
   const [selectedProductId, setSelectedProductId] = useState("");
-  const [toast, setToast] = useState("");
-
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 3000);
-  };
 
   const loadList = useCallback(async () => {
     try {
@@ -60,16 +56,20 @@ export default function ShoppingListDetailPage() {
       showToast("Collaborator invited!");
       loadList();
     } catch (err) {
-      showToast(err.response?.data?.detail || "Could not invite user.");
+      showError(err.response?.data?.detail || "Could not invite user.");
     }
   };
 
   const handleAddItem = async (e) => {
     e.preventDefault();
     if (!selectedProductId) return;
-    await api.post(`/lists/${id}/items`, { product_id: selectedProductId, quantity: 1 });
-    setSelectedProductId("");
-    loadList();
+    try {
+      await api.post(`/lists/${id}/items`, { product_id: selectedProductId, quantity: 1 });
+      setSelectedProductId("");
+      loadList();
+    } catch {
+      showError("Could not add item.");
+    }
   };
 
   const handleUpdateItem = async (item, patch) => {
@@ -81,10 +81,10 @@ export default function ShoppingListDetailPage() {
       loadList();
     } catch (err) {
       if (err.response?.status === 409) {
-        showToast("Updated by a collaborator! Refreshing latest state...");
+        showWarning("Updated by a collaborator! Refreshing latest state...");
         loadList();
       } else {
-        showToast(err.response?.data?.detail || "Could not update item.");
+        showError(err.response?.data?.detail || "Could not update item.");
       }
     }
   };
@@ -94,7 +94,7 @@ export default function ShoppingListDetailPage() {
       await api.delete(`/lists/${id}/items/${itemId}`);
       loadList();
     } catch (err) {
-      showToast(err.response?.data?.detail || "Permission denied.");
+      showError(err.response?.data?.detail || "Permission denied.");
     }
   };
 
@@ -102,16 +102,20 @@ export default function ShoppingListDetailPage() {
     e.preventDefault();
     const content = (commentText[itemId] || "").trim();
     if (!content) return;
-    await api.post(`/lists/${id}/items/${itemId}/comments`, { content });
-    setCommentText((prev) => ({ ...prev, [itemId]: "" }));
-    loadList();
+    try {
+      await api.post(`/lists/${id}/items/${itemId}/comments`, { content });
+      setCommentText((prev) => ({ ...prev, [itemId]: "" }));
+      loadList();
+    } catch {
+      showError("Could not add comment.");
+    }
   };
 
-  if (loading) return <div className="h-64 animate-pulse rounded-3xl bg-stone-200/70" />;
+  if (loading) return <div className="h-64 animate-pulse rounded-3xl bg-surface-200/70" />;
   if (!list) {
     return (
-      <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center">
-        <p className="font-display text-lg font-bold text-stone-800">Shopping list unavailable</p>
+      <div className="rounded-3xl border border-surface-200 bg-white p-8 text-center">
+        <p className="font-display text-lg font-bold text-surface-800">Shopping list unavailable</p>
       </div>
     );
   }
@@ -120,22 +124,16 @@ export default function ShoppingListDetailPage() {
 
   return (
     <div className="space-y-6">
-      {toast && (
-        <div className="fixed right-4 top-20 z-50 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
-          {toast}
-        </div>
-      )}
-
       {/* List Header */}
-      <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
+      <section className="rounded-3xl border border-surface-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold capitalize text-emerald-800">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-3 py-1 text-xs font-semibold text-success-800">
               Your role: {list.my_role}
             </span>
-            <h1 className="mt-2 font-display text-2xl font-bold text-stone-900">{list.title}</h1>
-            {list.description && <p className="mt-1 text-sm text-stone-500">{list.description}</p>}
-            <p className="mt-2 text-xs text-stone-500">
+            <h1 className="mt-2 font-display text-2xl font-bold text-surface-900">{list.title}</h1>
+            {list.description && <p className="mt-1 text-sm text-surface-500">{list.description}</p>}
+            <p className="mt-2 text-xs text-surface-500">
               Owner: @{list.owner_username} · {list.members.length} collaborators
             </p>
           </div>
@@ -145,9 +143,9 @@ export default function ShoppingListDetailPage() {
               navigator.clipboard?.writeText(list.share_code);
               showToast(`Share code "${list.share_code}" copied!`);
             }}
-            className="flex items-center gap-1.5 rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            className="flex items-center gap-1.5 rounded-xl border border-surface-200 px-3.5 py-2 text-xs font-semibold text-surface-700 transition-colors hover:bg-surface-50"
           >
-            <Copy className="h-3.5 w-3.5" />
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Code: {list.share_code}</span>
           </button>
         </div>
@@ -157,7 +155,7 @@ export default function ShoppingListDetailPage() {
           {list.members.map((m) => (
             <span
               key={m.user_id}
-              className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700"
+              className="rounded-full bg-surface-100 px-3 py-1 text-xs font-medium text-surface-700"
             >
               @{m.username} ({m.role})
             </span>
@@ -166,27 +164,27 @@ export default function ShoppingListDetailPage() {
 
         {/* Invite Form (Owner only) */}
         {list.my_role === "owner" && (
-          <form onSubmit={handleInvite} className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+          <form onSubmit={handleInvite} className="mt-4 flex flex-wrap gap-2 border-t border-surface-100 pt-4">
             <input
               type="text"
               value={inviteIdent}
               onChange={(e) => setInviteIdent(e.target.value)}
               placeholder="Invite friend by username or email..."
-              className="flex-1 min-w-[200px] rounded-xl border border-stone-200 px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+              className="input flex-1 min-w-[200px]"
             />
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
-              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm"
+              className="input bg-white min-w-[120px]"
             >
               <option value="editor">Editor</option>
               <option value="viewer">Viewer</option>
             </select>
             <button
               type="submit"
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900"
+              className="flex items-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span>Invite</span>
             </button>
           </form>
@@ -197,12 +195,12 @@ export default function ShoppingListDetailPage() {
       {canEdit && (
         <form
           onSubmit={handleAddItem}
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-surface-200 bg-white p-4 shadow-sm"
         >
           <select
             value={selectedProductId}
             onChange={(e) => setSelectedProductId(e.target.value)}
-            className="flex-1 min-w-[220px] rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+            className="input flex-1 min-w-[220px] bg-white"
           >
             <option value="">Select a community product to add...</option>
             {productsForAdd.map((p) => (
@@ -214,7 +212,7 @@ export default function ShoppingListDetailPage() {
           <button
             type="submit"
             disabled={!selectedProductId}
-            className="rounded-xl bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50"
+            className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-50"
           >
             Add Item
           </button>
@@ -224,9 +222,9 @@ export default function ShoppingListDetailPage() {
       {/* List Items */}
       <section className="space-y-3">
         {list.items.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center">
-            <p className="font-display text-base font-bold text-stone-800">No items in this list yet</p>
-            <p className="mt-1 text-sm text-stone-500">
+          <div className="rounded-3xl border border-dashed border-surface-300 bg-white p-10 text-center">
+            <p className="font-display text-base font-bold text-surface-800">No items in this list yet</p>
+            <p className="mt-1 text-sm text-surface-500">
               Add a product above or invite friends to start collaborating!
             </p>
           </div>
@@ -239,8 +237,8 @@ export default function ShoppingListDetailPage() {
             return (
               <div
                 key={item.id}
-                className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
-                  item.is_completed ? "border-emerald-200 bg-emerald-50/30" : "border-stone-200"
+                className={`rounded-2xl border bg-white p-4 shadow-sm transition-all ${
+                  item.is_completed ? "border-success-200 bg-success-50/30" : "border-surface-200"
                 }`}
               >
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -248,25 +246,27 @@ export default function ShoppingListDetailPage() {
                     <button
                       disabled={!canEdit}
                       onClick={() => handleUpdateItem(item, { is_completed: !item.is_completed })}
-                      className="mt-0.5 text-emerald-800 disabled:opacity-50"
+                      className="mt-0.5 text-success-800 disabled:opacity-50 transition-colors"
                       title={item.is_completed ? "Mark as needed" : "Mark as purchased"}
+                      aria-label={item.is_completed ? "Mark as needed" : "Mark as purchased"}
+                      aria-pressed={item.is_completed}
                     >
                       {item.is_completed ? (
-                        <CheckCircle2 className="h-5 w-5 fill-emerald-800 text-white" />
+                        <CheckCircle2 className="h-5 w-5 fill-success-800 text-white" aria-hidden="true" />
                       ) : (
-                        <Circle className="h-5 w-5 text-stone-400" />
+                        <Circle className="h-5 w-5 text-surface-400" aria-hidden="true" />
                       )}
                     </button>
                     <div>
                       <Link
                         to={`/products/${item.product.id}`}
                         className={`font-semibold ${
-                          item.is_completed ? "line-through text-stone-400" : "text-stone-900 hover:text-emerald-800"
+                          item.is_completed ? "line-through text-surface-400" : "text-surface-900 hover:text-brand-700 transition-colors"
                         }`}
                       >
                         {item.product.title}
                       </Link>
-                      <p className="text-xs text-stone-500">
+                      <p className="text-xs text-surface-500">
                         {item.product.primary_link?.platform || "Store"} · Added by @{item.added_by_username}
                         {item.is_completed && item.completed_by_username
                           ? ` · Purchased by @${item.completed_by_username}`
@@ -276,52 +276,56 @@ export default function ShoppingListDetailPage() {
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-center">
-                    <div className="flex items-center rounded-xl border border-stone-200">
+                    <div className="flex items-center rounded-xl border border-surface-200">
                       <button
                         disabled={!canEdit || item.quantity <= 1}
                         onClick={() => handleUpdateItem(item, { quantity: item.quantity - 1 })}
-                        className="p-1.5 text-stone-600 hover:bg-stone-50 disabled:opacity-40"
+                        className="p-1.5 text-surface-600 hover:bg-surface-100 disabled:opacity-40 transition-colors"
+                        aria-label="Decrease quantity"
                       >
-                        <Minus className="h-3.5 w-3.5" />
+                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <span className="px-2.5 text-xs font-semibold">{item.quantity}</span>
                       <button
                         disabled={!canEdit}
                         onClick={() => handleUpdateItem(item, { quantity: item.quantity + 1 })}
-                        className="p-1.5 text-stone-600 hover:bg-stone-50 disabled:opacity-40"
+                        className="p-1.5 text-surface-600 hover:bg-surface-100 disabled:opacity-40 transition-colors"
+                        aria-label="Increase quantity"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
 
                     {item.product.primary_link && (
                       <button
                         onClick={() => openSafeLink(item.product.id)}
-                        className="rounded-xl border border-stone-200 p-2 text-stone-600 hover:bg-stone-50"
+                        className="rounded-xl border border-surface-200 p-2 text-surface-600 transition-colors hover:bg-surface-50"
                         title="Open store link"
+                        aria-label="Open store link"
                       >
-                        <ExternalLink className="h-4 w-4" />
+                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
 
                     {canRemove && (
                       <button
                         onClick={() => handleRemoveItem(item.id)}
-                        className="rounded-xl p-2 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                        className="rounded-xl p-2 text-surface-400 transition-colors hover:bg-danger-50 hover:text-danger-600"
                         title="Remove item"
+                        aria-label="Remove item"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>
                 </div>
 
                 {/* Item Comments */}
-                <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+                <div className="mt-3 space-y-2 border-t border-surface-100 pt-3">
                   {item.comments.map((c) => (
-                    <div key={c.id} className="flex items-center gap-1.5 text-xs text-stone-600">
-                      <MessageSquare className="h-3 w-3 text-stone-400" />
-                      <span className="font-semibold text-stone-900">@{c.username}:</span>
+                    <div key={c.id} className="flex items-center gap-1.5 text-xs text-surface-600">
+                      <MessageSquare className="h-3 w-3 text-surface-400" aria-hidden="true" />
+                      <span className="font-semibold text-surface-900">@{c.username}:</span>
                       <span>{c.content}</span>
                     </div>
                   ))}
@@ -331,13 +335,13 @@ export default function ShoppingListDetailPage() {
                       value={commentText[item.id] || ""}
                       onChange={(e) => setCommentText((prev) => ({ ...prev, [item.id]: e.target.value }))}
                       placeholder="Add a note or comment..."
-                      className="flex-1 rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-1.5 text-xs focus:border-emerald-700 focus:bg-white focus:outline-none"
+                      className="input flex-1 bg-surface-50/60"
                     />
                     <button
                       type="submit"
-                      className="rounded-xl bg-stone-100 px-3 py-1.5 text-stone-700 hover:bg-stone-200"
+                      className="rounded-xl bg-surface-100 px-3 py-1.5 text-surface-700 transition-colors hover:bg-surface-200"
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </form>
                 </div>

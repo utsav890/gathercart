@@ -39,34 +39,34 @@ export default function ReportModal({ target, onClose, onSubmitted }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-900/50 p-4 backdrop-blur-sm animate-fade-in">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl"
+        className="w-full max-w-md rounded-3xl border border-surface-200 bg-white p-6 shadow-2xl animate-scale-in"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Flag className="h-5 w-5 text-rose-600" />
-            <h3 className="font-display text-base font-bold text-stone-900">
+            <Flag className="h-5 w-5 text-danger-600" aria-hidden="true" />
+            <h3 className="font-display text-base font-bold text-surface-900">
               Report {target.type.replace("_", " ")}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100"
+            className="rounded-lg p-1 text-surface-400 transition-colors hover:bg-surface-100"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="block text-xs font-medium text-stone-700">Reason</label>
+            <label className="block text-xs font-medium text-surface-700">Reason</label>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+              className="input bg-white mt-1"
             >
               {REASONS.map((r) => (
                 <option key={r} value={r}>
@@ -76,7 +76,7 @@ export default function ReportModal({ target, onClose, onSubmitted }) {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-stone-700">
+            <label className="block text-xs font-medium text-surface-700">
               Additional details (optional)
             </label>
             <textarea
@@ -84,24 +84,24 @@ export default function ReportModal({ target, onClose, onSubmitted }) {
               value={details}
               onChange={(e) => setDetails(e.target.value)}
               placeholder="Share context to help moderators review..."
-              className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+              className="input mt-1"
             />
           </div>
-          {error && <p className="text-xs text-rose-600">{error}</p>}
+          {error && <p className="text-xs text-danger-600" role="alert">{error}</p>}
         </div>
 
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+            className="rounded-xl border border-surface-200 px-4 py-2 text-sm font-medium text-surface-700 transition-colors hover:bg-surface-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+            className="rounded-xl bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-danger-700 disabled:opacity-50"
           >
             {submitting ? "Submitting..." : "Submit Report"}
           </button>

@@ -5,6 +5,7 @@ import ProductCard from "../components/ProductCard";
 import SafeLinkModal from "../components/SafeLinkModal";
 import SmartLinkPreview, { ExtractionProgressSteps } from "../components/SmartLinkPreview";
 import HomeFeedPage from "../pages/HomeFeedPage";
+import { ToastProvider } from "../context/ToastContext";
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: null }),
@@ -16,6 +17,16 @@ vi.mock("../api/client", () => ({
     post: vi.fn().mockResolvedValue({ data: {} }),
   },
 }));
+
+function renderWithProviders(ui) {
+  return render(
+    <MemoryRouter>
+      <ToastProvider>
+        {ui}
+      </ToastProvider>
+    </MemoryRouter>
+  );
+}
 
 describe("GatherCart UI Components", () => {
   it("renders ProductCard with community-reported price disclaimer and store badge", () => {
@@ -44,10 +55,8 @@ describe("GatherCart UI Components", () => {
       },
     };
 
-    render(
-      <MemoryRouter>
-        <ProductCard product={product} onLike={() => {}} />
-      </MemoryRouter>
+    renderWithProviders(
+      <ProductCard product={product} onLike={() => {}} />
     );
 
     expect(screen.getByText("Stainless Steel Kettle")).toBeInTheDocument();
@@ -61,7 +70,7 @@ describe("GatherCart UI Components", () => {
 
   it("renders SafeLinkModal with suspicious warning and noopener link", () => {
     const onClose = vi.fn();
-    render(
+    renderWithProviders(
       <SafeLinkModal
         linkInfo={{
           url: "http://bit.ly/test",
@@ -104,7 +113,7 @@ describe("GatherCart UI Components", () => {
       currency: "INR",
     };
 
-    render(
+    renderWithProviders(
       <>
         <ExtractionProgressSteps analyzing={false} preview={preview} />
         <SmartLinkPreview preview={preview} form={form} />
@@ -117,10 +126,8 @@ describe("GatherCart UI Components", () => {
   });
 
   it("renders HomeFeedPage AI smart search bar with URL detection", async () => {
-    render(
-      <MemoryRouter>
-        <HomeFeedPage />
-      </MemoryRouter>
+    renderWithProviders(
+      <HomeFeedPage />
     );
 
     const input = screen.getByPlaceholderText("Search any product or paste a shopping link...");
