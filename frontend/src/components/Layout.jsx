@@ -105,7 +105,7 @@ export default function Layout() {
           </nav>
 
           {/* Auth Actions + Medium/Mobile Drawer Toggle */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 overflow-x-hidden sm:gap-2">
             {user ? (
               <div className="flex items-center gap-2">
                 <span className="hidden whitespace-nowrap text-xs font-medium text-stone-500 xl:inline">
@@ -121,16 +121,16 @@ export default function Layout() {
                 </button>
               </div>
             ) : (
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <NavLink
                   to="/login"
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 transition hover:bg-stone-50 sm:px-3 sm:text-sm"
                 >
                   Sign in
                 </NavLink>
                 <NavLink
                   to="/register"
-                  className="shrink-0 whitespace-nowrap rounded-lg bg-[#075B46] px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-950"
+                  className="shrink-0 whitespace-nowrap rounded-lg bg-[#075B46] px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-950 sm:px-3.5 sm:text-sm"
                 >
                   Get started
                 </NavLink>
@@ -141,9 +141,13 @@ export default function Layout() {
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={menuOpen}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 text-stone-700 transition hover:bg-stone-100 xl:hidden"
+              className="inline-flex h-9 w-9 max-w-[44px] flex-shrink-0 items-center justify-center rounded-lg border border-stone-300 text-stone-800 transition hover:bg-stone-50 xl:hidden"
             >
-              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              {menuOpen ? (
+                <X className="h-5 w-5 flex-shrink-0" />
+              ) : (
+                <Menu className="h-5 w-5 flex-shrink-0" />
+              )}
             </button>
           </div>
         </div>

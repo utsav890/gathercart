@@ -125,6 +125,9 @@ describe("GatherCart UI Components", () => {
 
     const input = screen.getByPlaceholderText("Search any product or paste a shopping link...");
     expect(input).toBeInTheDocument();
+    expect(input).toHaveAttribute("name", "search");
+    expect(screen.getByLabelText("Filter by category")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by store")).toBeInTheDocument();
     expect(
       screen.getByText("Compare prices across multiple shopping platforms with AI.")
     ).toBeInTheDocument();

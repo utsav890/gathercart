@@ -203,6 +203,7 @@ export default function HomeFeedPage() {
               )}
               <input
                 type="text"
+                name="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="Search any product or paste a shopping link..."
@@ -307,7 +308,11 @@ export default function HomeFeedPage() {
             </button>
           ))}
 
+          <label htmlFor="home-category-filter" className="sr-only">
+            Filter by category
+          </label>
           <select
+            id="home-category-filter"
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-sm text-stone-700 focus:border-emerald-700 focus:outline-none"
@@ -320,7 +325,11 @@ export default function HomeFeedPage() {
             ))}
           </select>
 
+          <label htmlFor="home-store-filter" className="sr-only">
+            Filter by store
+          </label>
           <select
+            id="home-store-filter"
             value={selectedPlatform}
             onChange={(e) => setSelectedPlatform(e.target.value)}
             className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-sm text-stone-700 focus:border-emerald-700 focus:outline-none"

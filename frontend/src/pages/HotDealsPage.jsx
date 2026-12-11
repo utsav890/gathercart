@@ -196,7 +196,11 @@ export default function HotDealsPage() {
 
           {tab === "verified" && (
             <div className="flex flex-wrap gap-2">
+              <label htmlFor="deals-category-filter" className="sr-only">
+                Filter deals by category
+              </label>
               <select
+                id="deals-category-filter"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-700"
@@ -208,7 +212,11 @@ export default function HotDealsPage() {
                   </option>
                 ))}
               </select>
+              <label htmlFor="deals-platform-filter" className="sr-only">
+                Filter deals by platform
+              </label>
               <select
+                id="deals-platform-filter"
                 value={platform}
                 onChange={(e) => setPlatform(e.target.value)}
                 className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-700"

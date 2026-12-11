@@ -169,6 +169,7 @@ export default function SearchResultsPage() {
             )}
             <input
               type="text"
+              name="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Search any product or paste a shopping link..."
