@@ -16,6 +16,7 @@ from app.services.link_intelligence.product_normalizer import (
     sanitize_text,
 )
 from app.services.link_intelligence.url_validator import UnsafeUrlError, validate_product_url
+from app.services.discovery.web_search.selectors import extract_with_platform_selectors
 
 MAX_RESPONSE_BYTES = 2_000_000  # 2.0 MB
 MAX_REDIRECTS = 3
@@ -170,6 +171,26 @@ def extract_metadata_from_html(html_text: str, base_url: str) -> ExtractedMetada
         jsonld_offers=(jsonld.get("offers") or []) + (next_hints.get("offers") or []),
         og_meta=og_meta,
     )
+
+    # Try platform-specific selectors for shopping sites
+    platform_data = extract_with_platform_selectors(html_text, base_url)
+
+    # Merge platform selector data (structured data takes priority for price)
+    if not clean_title and platform_data.get("title"):
+        clean_title = platform_data["title"]
+    if not clean_brand and platform_data.get("brand"):
+        clean_brand = platform_data["brand"]
+    if not image_url and platform_data.get("image"):
+        image_url = platform_data["image"]
+    if not pack_size and platform_data.get("pack_size"):
+        pack_size = platform_data["pack_size"]
+    if price.amount is None and platform_data.get("price") is not None:
+        from app.services.link_intelligence.price_extractor import ExtractedPrice
+        price = ExtractedPrice(
+            amount=platform_data["price"],
+            currency="INR",
+            availability=platform_data.get("availability"),
+        )
 
     if jsonld.get("name"):
         source = "jsonld"

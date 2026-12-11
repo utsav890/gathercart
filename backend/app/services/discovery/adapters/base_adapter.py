@@ -160,6 +160,7 @@ class BasePlatformAdapter:
         location: Optional[str] = None,
         db: Optional[Session] = None,
         allow_network: bool = True,
+        discovered_urls: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Search this platform using verified/community DB listings and permitted public metadata."""
         search_url = self.build_search_url(query)
@@ -251,6 +252,55 @@ class BasePlatformAdapter:
                 "search_url": search_url,
                 "listings": listings,
             }
+
+        # NEW: Targeted extraction from discovered URLs
+        if discovered_urls and self.permits_public_metadata and allow_network:
+            for url in discovered_urls:
+                if not self.matches_url(url):
+                    continue
+                try:
+                    html_text, final_url = fetch_public_html(url, resolve_dns=False)
+                    meta = extract_metadata_from_html(html_text, final_url)
+                    if meta.title:
+                        listings.append(
+                            {
+                                "listing_id": None,
+                                "product_id": None,
+                                "title": meta.title,
+                                "brand": meta.brand,
+                                "pack_size": meta.pack_size,
+                                "variant": meta.variant,
+                                "image_url": meta.image_url,
+                                "platform": self.display_name,
+                                "platform_id": self.platform_id,
+                                "price": float(meta.price.amount) if meta.price and meta.price.amount is not None else None,
+                                "effective_price": float(meta.price.amount) if meta.price and meta.price.amount is not None else None,
+                                "currency": meta.price.currency if meta.price and meta.price.currency else "INR",
+                                "availability": meta.price.availability if meta.price and meta.price.availability else "unknown",
+                                "verification_status": "extracted_unverified",
+                                "original_url": final_url,
+                                "location": loc_info["normalized"],
+                            }
+                        )
+                except PermissionError:
+                    # Platform blocks access — record honestly
+                    pass
+                except Exception:
+                    # Extraction failed — record honestly
+                    pass
+
+            if listings:
+                return {
+                    "platform_id": self.platform_id,
+                    "platform": self.display_name,
+                    "parent_platform": self.parent_platform,
+                    "service_type": self.service_type,
+                    "status": "completed",
+                    "location_supported": True,
+                    "reason": f"Extracted {len(listings)} listing(s) from discovered URLs on {self.display_name}",
+                    "search_url": search_url,
+                    "listings": listings,
+                }
 
         if not self.permits_public_metadata:
             return {

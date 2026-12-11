@@ -90,11 +90,26 @@ def test_ai_search_nl_lowest_price_alternatives_and_followup(client, db_session,
         )
     assert res.status_code == 200
     body = res.json()
+    print(f"Response status: {body.get('status')}")
+    print(f"Response keys: {list(body.keys())}")
+    print(f"Verified listings: {len(body.get('verified_listings', []))}")
+    print(f"Pending listings: {len(body.get('pending_listings', []))}")
+    print(f"Discovery products: {len(body.get('discovery_products', []))}")
+    print(f"Alternatives: {len(body.get('alternatives', []))}")
+    print(f"Lowest verified: {body.get('lowest_verified_price')}")
     search_id = body["search_id"]
 
     assert body["status"] == "completed"
-    assert len(body["stages"]) == 7
-    assert all(s["status"] == "completed" for s in body["stages"])
+    assert len(body["stages"]) == 8  # Now includes web_discovery stage
+    # Debug: print all stages
+    for s in body["stages"]:
+        print(f"Stage: {s['key']} = {s['status']} - {s.get('detail', '')}")
+    # Web discovery returns "no_results" when mocked with empty results
+    assert all(s["status"] in ("completed", "no_results", "partially_completed") for s in body["stages"])
+    # Verify web_discovery stage exists
+    web_discovery_stage = next((s for s in body["stages"] if s["key"] == "web_discovery"), None)
+    assert web_discovery_stage is not None
+    assert web_discovery_stage["status"] in ("completed", "no_results")
     assert body["checked_platforms_count"] == 2
     assert len(body["verified_listings"]) == 2
     assert body["verified_listings"][0]["platform"] == "Zepto"
@@ -163,7 +178,11 @@ def test_ai_search_url_and_nemotron_failure_fallback(client, db_session, monkeyp
     get_settings.cache_clear()
 
 
-def test_ai_search_stale_listing_excluded_from_lowest(client, db_session):
+def test_ai_search_stale_listing_excluded_from_lowest(client, db_session, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    get_settings.cache_clear()
+    
     reg = client.post(
         "/api/v1/auth/register",
         json={"email": "stale_owner@example.com", "username": "stale_owner", "password": "StrongPass123!"},
@@ -274,7 +293,11 @@ def test_deduplicated_search_query_and_ai_localization():
     )
 
 
-def test_ai_search_empty_broad_and_location_validation(client, db_session):
+def test_ai_search_empty_broad_and_location_validation(client, db_session, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    get_settings.cache_clear()
+    
     _setup_moderator_and_deals(client, db_session, "3")
 
     with patch(

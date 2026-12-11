@@ -1,0 +1,93 @@
+{
+  "blinkit.com": {
+    "product_page_patterns": ["/prn/", "/product/"],
+    "selectors": {
+      "title": ["h1[data-testid='product-name']", ".product-title", "h1.ProductName", "[itemprop='name']"],
+      "price": ["[data-testid='product-price'] .price", ".selling-price", "[itemprop='price']", ".price-container .price"],
+      "mrp": ["[data-testid='product-price'] .mrp", ".mrp-price", "[itemprop='price'] + .mrp", ".original-price"],
+      "image": ["[data-testid='product-image'] img", ".product-image img", "[itemprop='image']", ".product-img img"],
+      "availability": ["[data-testid='availability']", ".stock-status", "[itemprop='availability']", ".availability"],
+      "pack_size": [".pack-size", "[data-testid='pack-size']", ".product-weight", "[itemprop='weight']"],
+      "brand": [".brand-name", "[data-testid='brand']", "[itemprop='brand']", ".product-brand"]
+    },
+    "json_ld_types": ["Product", "GroceryProduct"]
+  },
+  "zepto.com": {
+    "product_page_patterns": ["/pn/", "/product/"],
+    "selectors": {
+      "title": ["h1.product-title", "[data-testid='product-name']", "h1[itemprop='name']", ".product-name"],
+      "price": [".price-container .selling-price", "[data-testid='price']", "[itemprop='price']", ".price .selling"],
+      "mrp": [".price-container .mrp-price", "[data-testid='mrp']", ".price .mrp", "[itemprop='price'] ~ .mrp"],
+      "image": [".product-image img", "[data-testid='product-image']", "[itemprop='image']", ".product-img img"],
+      "availability": [".availability", "[data-testid='stock']", "[itemprop='availability']", ".stock-status"],
+      "pack_size": [".pack-size", ".weight", "[data-testid='pack-size']", "[itemprop='weight']"],
+      "brand": [".brand", "[data-testid='brand']", "[itemprop='brand']", ".product-brand"]
+    },
+    "json_ld_types": ["Product"]
+  },
+  "instamart.swiggy.com": {
+    "product_page_patterns": ["/product/"],
+    "selectors": {
+      "title": ["h1.product-title", "[data-testid='product-name']", "h1[itemprop='name']"],
+      "price": [".price-container .selling-price", "[data-testid='price']", "[itemprop='price']"],
+      "mrp": [".price-container .mrp-price", "[data-testid='mrp']"],
+      "image": [".product-image img", "[data-testid='product-image']", "[itemprop='image']"],
+      "availability": [".availability", "[data-testid='stock']", "[itemprop='availability']"],
+      "pack_size": [".pack-size", ".weight", "[data-testid='pack-size']"],
+      "brand": [".brand", "[data-testid='brand']", "[itemprop='brand']"]
+    },
+    "json_ld_types": ["Product"]
+  },
+  "flipkart.com": {
+    "product_page_patterns": ["/p/", "/product/"],
+    "selectors": {
+      "title": ["span.B_NuCI", "h1[itemprop='name']", "._35KyD6"],
+      "price": ["div._30jeq3._16Jk6d", "[itemprop='price']", "._1_WHN1"],
+      "mrp": ["div._3I9_wc._2p6lqe", "._3auQ3N"],
+      "image": ["img._396cs4._3exPp9", "[itemprop='image']", "._2r_T1I"],
+      "availability": ["._16FRp0", "[itemprop='availability']"],
+      "pack_size": ["._1UhVsV", "[itemprop='weight']"],
+      "brand": ["span.G6XhRU", "[itemprop='brand']"]
+    },
+    "json_ld_types": ["Product"]
+  },
+  "amazon.in": {
+    "product_page_patterns": ["/dp/", "/gp/product/", "/product/"],
+    "selectors": {
+      "title": ["#productTitle", "[itemprop='name']", "#title"],
+      "price": [".a-price .a-offscreen", "#priceblock_ourprice", "#priceblock_dealprice", "[itemprop='price']"],
+      "mrp": [".a-text-price .a-offscreen", "#priceblock_listprice"],
+      "image": ["#landingImage", "#imgBlkFront", "[itemprop='image']"],
+      "availability": ["#availability", "[itemprop='availability']"],
+      "pack_size": ["#productSubtitle", "[itemprop='weight']"],
+      "brand": ["#bylineInfo", "[itemprop='brand']"]
+    },
+    "json_ld_types": ["Product"]
+  },
+  "bigbasket.com": {
+    "product_page_patterns": ["/pd/", "/product/"],
+    "selectors": {
+      "title": ["h1[itemprop='name']", ".product-title", "h1.prod-name"],
+      "price": [".price .selling-price", "[itemprop='price']", ".prod-price .selling"],
+      "mrp": [".price .mrp-price", ".prod-price .mrp"],
+      "image": [".product-image img", "[itemprop='image']", ".prod-img img"],
+      "availability": [".availability", "[itemprop='availability']", ".stock-status"],
+      "pack_size": [".pack-size", "[itemprop='weight']", ".prod-weight"],
+      "brand": [".brand", "[itemprop='brand']", ".prod-brand"]
+    },
+    "json_ld_types": ["Product"]
+  },
+  "myntra.com": {
+    "product_page_patterns": ["/buy/", "/product/"],
+    "selectors": {
+      "title": ["h1[itemprop='name']", ".pdp-title", "h1.prod-name"],
+      "price": [".pdp-price .selling-price", "[itemprop='price']", ".price .selling"],
+      "mrp": [".pdp-price .mrp-price", ".price .mrp"],
+      "image": [".pdp-img img", "[itemprop='image']", ".prod-img img"],
+      "availability": [".pdp-stock", "[itemprop='availability']"],
+      "pack_size": ["[itemprop='weight']"],
+      "brand": [".pdp-brand", "[itemprop='brand']", ".prod-brand"]
+    },
+    "json_ld_types": ["Product"]
+  }
+}

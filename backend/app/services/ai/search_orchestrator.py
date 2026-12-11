@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+import asyncio
 import json
 import re
 from typing import Any, Dict, List, Optional
@@ -14,6 +15,9 @@ from app.services.ai.nemotron_agent import URL_RE, _deterministic_parse_intent, 
 from app.services.ai.nemotron_provider import NemotronProvider
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
 from app.services.discovery.adapters.base_adapter import validate_delivery_location, _generate_quantity_variants
+from app.services.discovery.web_search import get_web_search_router
+from app.services.discovery.web_search.query_planner import QueryPlanner
+from app.services.discovery.web_search.deduplication import get_platform_for_url
 from app.services.discovery.discovery_engine import get_product_comparison
 from app.services.discovery.search_query_builder import build_deduplicated_search_query
 from app.services.product_matching.attribute_matcher import extract_normalized_quantity
@@ -169,6 +173,179 @@ def _find_matching_products(
         scored.append((res.get("match_score", 0), prod))
     scored.sort(key=lambda item: item[0], reverse=True)
     return [prod for _, prod in scored]
+
+
+async def _stage_web_discovery(
+    db: Session,
+    *,
+    identified: Dict[str, Any],
+    location: Optional[str],
+    search_session_id: str,
+    stages: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    Stage 2.5: Discover product URLs on the open web.
+    Returns discovered_products[] with verification_status="discovered".
+    """
+    try:
+        query_planner = QueryPlanner()
+        platforms = [
+            {"platform_id": pid, "display_name": a.display_name, "service_type": a.service_type}
+            for pid, a in PLATFORM_ADAPTERS.items()
+        ]
+
+        plan = await query_planner.generate_queries(
+            product_name=identified.get("product_name") or identified.get("keywords") or "",
+            brand=identified.get("brand"),
+            quantity=identified.get("quantity"),
+            platforms=platforms,
+            nemotron_provider=NemotronProvider() if NemotronProvider().is_configured else None,
+        )
+
+        router = get_web_search_router()
+        from app.services.discovery.web_search.deduplication import get_all_allowed_domains
+        allowed_domains = get_all_allowed_domains()
+
+        raw_results = await router.search(
+            queries=plan.queries,
+            domains=allowed_domains,
+        )
+
+        # Filter and deduplicate to product page URLs
+        from app.services.discovery.web_search.deduplication import filter_product_urls, deduplicate_urls
+        product_urls = filter_product_urls([r.url for r in raw_results], allowed_domains)
+        product_urls = deduplicate_urls(product_urls)
+
+        # Prepare discovered URL data for batch extraction
+        discovered_url_data = []
+        for url in product_urls:
+            platform_id = get_platform_for_url(url)
+            # Find which queries/providers contributed to this URL
+            source_providers = []
+            source_query_ids = []
+            for r in raw_results:
+                if r.url == url:
+                    source_providers.append(r.provider)
+            discovered_url_data.append(
+                {
+                    "canonical_url": url,
+                    "original_urls": [url],
+                    "source_providers": source_providers or ["unknown"],
+                    "source_query_ids": source_query_ids,
+                }
+            )
+
+        # Persist discovered URLs to DB
+        from app.models.web_search import DiscoveredProductUrl
+        import json
+        for url_data in discovered_url_data:
+            disc = DiscoveredProductUrl(
+                search_session_id=search_session_id,
+                canonical_url=url_data["canonical_url"],
+                original_urls=json.dumps(url_data["original_urls"]),
+                platform_id=url_data.get("platform_id"),
+                platform_name=None,
+                title=None,
+                snippet=None,
+                source_providers=json.dumps(url_data["source_providers"]),
+                source_query_ids=json.dumps(url_data["source_query_ids"]),
+                extraction_status="pending",
+            )
+            db.add(disc)
+        db.flush()
+
+        # Batch extract metadata from discovered URLs
+        from app.services.discovery.web_search.extraction import batch_extract_product_metadata
+        extracted_products = await batch_extract_product_metadata(
+            discovered_url_data,
+            location=location,
+        )
+
+        # Update DiscoveredProductUrl records with extraction results
+        for extracted in extracted_products:
+            disc = db.query(DiscoveredProductUrl).filter(
+                DiscoveredProductUrl.canonical_url == extracted.canonical_url,
+                DiscoveredProductUrl.search_session_id == search_session_id,
+            ).first()
+            if disc:
+                disc.extraction_status = extracted.extraction_status
+                disc.extraction_error = extracted.extraction_error
+                disc.extracted_metadata_json = json.dumps(extracted.raw_metadata)
+                disc.title = extracted.title
+                disc.brand = extracted.brand
+                disc.platform_id = extracted.platform_id
+                disc.platform_name = extracted.platform_name
+                disc.extracted_at = datetime.now(timezone.utc)
+
+        # Build discovered_products for pipeline
+        discovered_products = []
+        for extracted in extracted_products:
+            if extracted.extraction_status in ("extracted", "partial") and extracted.title:
+                discovered_products.append(
+                    {
+                        "product_name": extracted.title,
+                        "brand": extracted.brand,
+                        "quantity": extracted.quantity,
+                        "variant": extracted.variant,
+                        "image_url": extracted.image_url,
+                        "platform": extracted.platform_name,
+                        "platform_id": extracted.platform_id,
+                        "price": extracted.price,
+                        "mrp": extracted.mrp,
+                        "currency": extracted.currency,
+                        "availability": extracted.availability,
+                        "verification_status": "discovered",
+                        "extraction_status": extracted.extraction_status,
+                        "original_url": extracted.canonical_url,
+                        "source": "web_discovery",
+                    }
+                )
+
+        stages.append(
+            _build_stage(
+                "web_discovery",
+                "Discovering products on web",
+                "completed" if discovered_products else "no_results",
+                f"Generated {len(plan.queries)} queries ({plan.method}), found {len(product_urls)} URLs, "
+                f"extracted {len(discovered_products)} products",
+            )
+        )
+
+        return {
+            "discovered_products": discovered_products,
+            "discovered_count": len(discovered_products),
+            "plan_method": plan.method,
+            "queries_executed": len(plan.queries),
+            "discovered_urls_by_platform": _group_discovered_urls_by_platform(discovered_products),
+        }
+
+    except Exception as exc:
+        stages.append(
+            _build_stage(
+                "web_discovery",
+                "Discovering products on web",
+                "failed",
+                str(exc)[:200],
+            )
+        )
+        return {
+            "discovered_products": [],
+            "discovered_count": 0,
+            "plan_method": "failed",
+            "queries_executed": 0,
+            "discovered_urls_by_platform": {},
+        }
+
+
+def _group_discovered_urls_by_platform(discovered_products: List[Dict[str, Any]]) -> Dict[str, List[str]]:
+    """Group discovered product URLs by platform_id."""
+    result: Dict[str, List[str]] = {}
+    for prod in discovered_products:
+        pid = prod.get("platform_id")
+        url = prod.get("original_url")
+        if pid and url:
+            result.setdefault(pid, []).append(url)
+    return result
 
 
 def _serialize_listing(entry: Dict[str, Any], product: Product, is_exact: bool = True) -> Dict[str, Any]:
@@ -442,6 +619,23 @@ def execute_ai_search(
         )
     )
 
+    # Stage 2.5: Web Discovery (NEW)
+    web_discovery_result = asyncio.run(
+        _stage_web_discovery(
+            db,
+            identified=identified,
+            location=location,
+            search_session_id=session.id,
+            stages=stages,
+        )
+    )
+    discovered_products = web_discovery_result["discovered_products"]
+    discovered_urls_by_platform = web_discovery_result["discovered_urls_by_platform"]
+
+    # Merge discovered products with discovery_products
+    if discovered_products:
+        discovery_products = discovered_products + discovery_products
+
     # Stage 3: Searching available platforms
     verified_cards: List[Dict[str, Any]] = []
     pending_cards: List[Dict[str, Any]] = []
@@ -543,7 +737,14 @@ def execute_ai_search(
     platform_statuses: List[Dict[str, Any]] = []
     adapter_results_by_pid: Dict[str, Dict[str, Any]] = {}
     for pid, adapter in PLATFORM_ADAPTERS.items():
-        ares = adapter.search_products(search_term, location=location, db=db, allow_network=True)
+        platform_discovered_urls = discovered_urls_by_platform.get(pid, [])
+        ares = adapter.search_products(
+            search_term,
+            location=location,
+            db=db,
+            allow_network=True,
+            discovered_urls=platform_discovered_urls,
+        )
         adapter_results_by_pid[pid] = ares
         platform_statuses.append(
             {
@@ -692,6 +893,12 @@ def execute_ai_search(
     last_verified_at = datetime.now(timezone.utc).isoformat()
     stages.append(_build_stage("preparing_results", "Preparing results", overall_status, "Ready"))
 
+    web_discovery_summary = {
+        "discovered_count": len(discovered_products),
+        "plan_method": web_discovery_result.get("plan_method", "unknown"),
+        "queries_executed": web_discovery_result.get("queries_executed", 0),
+    }
+
     results_payload: Dict[str, Any] = {
         "search_id": session.id,
         "query": clean_query,
@@ -712,6 +919,7 @@ def execute_ai_search(
         "discovery_products": discovery_products,
         "alternatives": alternatives,
         "unchecked_platforms": unchecked_platforms,
+        "web_discovery": web_discovery_summary,
     }
 
     session.identified_product_json = _dumps(identified)
@@ -719,6 +927,7 @@ def execute_ai_search(
     session.current_stage = "preparing_results"
     session.stages_json = _dumps(stages)
     session.results_json = _dumps(results_payload)
+    session.web_discovery_json = _dumps(web_discovery_summary)
     db.commit()
     db.refresh(session)
 

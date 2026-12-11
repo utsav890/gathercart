@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     nvidia_timeout: float = 25.0
     nvidia_max_retries: int = 2
 
+    # Web Search Providers (Tavily, Brave, DuckDuckGo)
+    tavily_api_key: Optional[str] = None
+    brave_api_key: Optional[str] = None
+    ddg_enabled: bool = True
+
+    web_search_max_queries: int = 20
+    web_search_max_results_per_query: int = 10
+    web_search_cache_ttl_hours: int = 24
+    web_search_timeout_seconds: float = 10.0
+    web_search_max_retries: int = 2
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -13,6 +13,7 @@ from app.models.product import Category, PriceReport, Product, ProductLink, Save
 from app.models.shopping import OrganizerCartItem, ShoppingList, ShoppingListItem, ShoppingListMember
 from app.models.social import Comment, Notification, Post, PostLike
 from app.models.user import Follow, User, UserProfile
+from app.models.web_search import DiscoveredProductUrl, WebSearchQuery, WebSearchResult
 
 __all__ = [
     "User",
@@ -43,4 +44,7 @@ __all__ = [
     "DealReport",
     "SharedProduct",
     "SearchSession",
+    "WebSearchQuery",
+    "WebSearchResult",
+    "DiscoveredProductUrl",
 ]
