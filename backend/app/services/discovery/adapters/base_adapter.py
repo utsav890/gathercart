@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 from urllib.parse import quote_plus
 
 from sqlalchemy import desc, or_, select
@@ -16,8 +16,61 @@ from app.services.link_intelligence.product_normalizer import extract_title_from
 from app.services.link_intelligence.url_validator import validate_product_url
 from app.services.url_resolver.platform_detector import detect_platform
 from app.services.url_resolver.product_id_extractor import extract_platform_product_id
+from app.services.product_matching.attribute_matcher import extract_normalized_quantity, NormalizedQuantity
 
 PIN_RE = re.compile(r"^\d{6}$")
+
+
+def _generate_quantity_variants(pack_size: Optional[str]) -> List[str]:
+    """Generate alternative quantity formats for better matching across platforms.
+    E.g., '1 litre' -> ['1000ml', '1L', '1l', '1 litre', '1Litre']
+    """
+    if not pack_size:
+        return []
+    norm = extract_normalized_quantity(pack_size)
+    if not norm:
+        return [pack_size]
+    
+    variants: Set[str] = set()
+    val = norm.value
+    unit = norm.unit
+    
+    # Base variants
+    variants.add(f"{val:g}{unit}")  # e.g., "1000ml"
+    variants.add(f"{val:g} {unit}")  # e.g., "1000 ml"
+    
+    # Unit-specific variants
+    if unit == "ml":
+        if val >= 1000 and val % 1000 == 0:
+            l_val = val / 1000
+            variants.add(f"{l_val:g}L")
+            variants.add(f"{l_val:g}L")
+            variants.add(f"{l_val:g} litre")
+            variants.add(f"{l_val:g} litres")
+        variants.add(f"{val:g}ml")
+        variants.add(f"{val:g} millilitre")
+        variants.add(f"{val:g} millilitres")
+    elif unit == "g":
+        if val >= 1000 and val % 1000 == 0:
+            kg_val = val / 1000
+            variants.add(f"{kg_val:g}kg")
+            variants.add(f"{kg_val:g} kg")
+            variants.add(f"{kg_val:g} kilogram")
+            variants.add(f"{kg_val:g} kilograms")
+        variants.add(f"{val:g}g")
+        variants.add(f"{val:g} gram")
+        variants.add(f"{val:g} grams")
+    elif unit == "pcs":
+        variants.add(f"{val:g}pcs")
+        variants.add(f"{val:g} pack")
+        variants.add(f"{val:g} packs")
+        variants.add(f"{val:g} piece")
+        variants.add(f"{val:g} pieces")
+    
+    # Add original
+    variants.add(pack_size.strip())
+    
+    return list(variants)
 
 
 def validate_delivery_location(location: Optional[str]) -> Dict[str, Any]:
@@ -127,6 +180,10 @@ class BasePlatformAdapter:
 
         listings: List[Dict[str, Any]] = []
         if db is not None and (query or "").strip():
+            # Extract potential quantity from query for variant matching
+            norm_qty = extract_normalized_quantity(query)
+            qty_variants = _generate_quantity_variants(query) if norm_qty else []
+            
             tokens = [t for t in re.findall(r"[a-zA-Z0-9]+", query.lower()) if len(t) >= 2]
             stmt = (
                 select(ProductListing, Product)
@@ -139,8 +196,16 @@ class BasePlatformAdapter:
                     ),
                 )
             )
+            # Search by tokens in product title
             if tokens:
                 stmt = stmt.where(or_(*[Product.title.ilike(f"%{t}%") for t in tokens[:4]]))
+            # Also search by quantity variants in pack_size
+            if qty_variants:
+                qty_conditions = []
+                for var in qty_variants[:5]:  # Limit to avoid too many OR conditions
+                    qty_conditions.append(Product.pack_size.ilike(f"%{var}%"))
+                if qty_conditions:
+                    stmt = stmt.where(or_(*qty_conditions))
             rows = db.execute(stmt.limit(10)).all()
             for lst, prod in rows:
                 obs_stmt = select(PriceObservation).where(PriceObservation.listing_id == lst.id)

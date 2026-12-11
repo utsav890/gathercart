@@ -2,6 +2,7 @@ import re
 from typing import Dict, List, Optional
 
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
+from app.services.product_matching.attribute_matcher import extract_normalized_quantity, NormalizedQuantity
 
 
 def build_deduplicated_search_query(
@@ -9,10 +10,18 @@ def build_deduplicated_search_query(
     title: Optional[str],
     pack_size: Optional[str] = None,
 ) -> str:
-    """Build a clean search query without duplicating brand prefix or pack size."""
+    """Build a clean search query without duplicating brand prefix or pack size.
+    Also normalizes quantity units for better matching across platforms."""
     clean_title = " ".join((title or "").split())
     clean_brand = " ".join((brand or "").split())
-    clean_pack = " ".join((pack_size or "").split())
+    
+    # Normalize pack_size/quantity for consistent matching
+    norm_pack: Optional[NormalizedQuantity] = extract_normalized_quantity(pack_size) if pack_size else None
+    if norm_pack:
+        # Use standardized format: value + base_unit (e.g., "1000ml" instead of "1 litre")
+        clean_pack = f"{norm_pack.value:g}{norm_pack.unit}"
+    else:
+        clean_pack = " ".join((pack_size or "").split())
 
     parts: List[str] = []
     if clean_brand:

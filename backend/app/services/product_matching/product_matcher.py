@@ -29,14 +29,24 @@ def match_products(
     reasons: List[str] = []
     mismatches: List[str] = []
 
-    # 1. Brand check
-    brand_score, brand_mismatch = compare_brands(product_a.get("brand"), product_b.get("brand"))
-    if brand_mismatch:
-        mismatches.append("brand")
-    elif brand_score >= 95:
-        reasons.append("brand_match")
+    # 1. Brand check - only penalize mismatch if both have brand info
+    brand_a = product_a.get("brand")
+    brand_b = product_b.get("brand")
+    brand_score, brand_mismatch = compare_brands(brand_a, brand_b)
+    if brand_a is not None and brand_b is not None:
+        # Both have brand info - strict comparison
+        if brand_mismatch:
+            mismatches.append("brand")
+        elif brand_score >= 95:
+            reasons.append("brand_match")
+    elif brand_a is None and brand_b is not None:
+        # Target has no brand info - don't penalize, but don't reward either
+        brand_score = 50.0
+    else:
+        # Target has brand but candidate doesn't - slight penalty
+        brand_score = 25.0
 
-    # 2. Quantity / Weight / Volume check
+    # 2. Quantity / Weight / Volume check - only penalize mismatch if both have quantity info
     qa = extract_normalized_quantity(product_a.get("pack_size") or product_a.get("title"))
     qb = extract_normalized_quantity(product_b.get("pack_size") or product_b.get("title"))
     qty_score = 50.0
@@ -47,8 +57,14 @@ def match_products(
         else:
             qty_score = 100.0
             reasons.append("quantity_match")
+    elif qa is None and qb is not None:
+        # Target has no quantity info - don't penalize
+        qty_score = 50.0
+    elif qa is not None and qb is None:
+        # Target has quantity but candidate doesn't - slight penalty
+        qty_score = 25.0
 
-    # 3. Variant / Flavour / Model check
+    # 3. Variant / Flavour / Model check - only penalize mismatch if both have variant info
     va = (product_a.get("variant") or "").strip().lower()
     vb = (product_b.get("variant") or "").strip().lower()
     variant_score = 60.0
@@ -59,6 +75,15 @@ def match_products(
         else:
             variant_score = 100.0
             reasons.append("variant_match")
+    elif va is not None and vb is not None:
+        # Both have variant info but empty strings - neutral
+        variant_score = 60.0
+    elif va is None and vb is not None:
+        # Target has no variant info - don't penalize
+        variant_score = 60.0
+    elif va is not None and vb is None:
+        # Target has variant but candidate doesn't - slight penalty
+        variant_score = 30.0
 
     fa = extract_flavour(product_a.get("title"))
     fb = extract_flavour(product_b.get("title"))

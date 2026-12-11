@@ -13,9 +13,10 @@ from app.services.ai.base_provider import BaseAIProvider
 from app.services.ai.nemotron_agent import URL_RE, _deterministic_parse_intent, sanitize_ai_reply
 from app.services.ai.nemotron_provider import NemotronProvider
 from app.services.discovery.adapters import PLATFORM_ADAPTERS
-from app.services.discovery.adapters.base_adapter import validate_delivery_location
+from app.services.discovery.adapters.base_adapter import validate_delivery_location, _generate_quantity_variants
 from app.services.discovery.discovery_engine import get_product_comparison
 from app.services.discovery.search_query_builder import build_deduplicated_search_query
+from app.services.product_matching.attribute_matcher import extract_normalized_quantity
 from app.services.link_intelligence.category_classifier import classify_product_category
 from app.services.link_intelligence.link_preview_service import generate_link_preview
 from app.services.product_matching.product_matcher import match_products
@@ -116,6 +117,13 @@ def _find_matching_products(
         if product_url_matches:
             return list(product_url_matches)
 
+    # Normalize quantity for better matching
+    norm_qty = extract_normalized_quantity(quantity) if quantity else None
+    norm_qty_str = f"{norm_qty.value:g}{norm_qty.unit}" if norm_qty else None
+    
+    # Generate quantity variants for broader matching
+    qty_variants = _generate_quantity_variants(quantity) if norm_qty else []
+
     tokens = [t for t in re.findall(r"[a-zA-Z0-9]+", (keywords or "").lower()) if len(t) >= 2]
     stmt = select(Product).where(Product.is_removed.is_(False))
     if tokens:
@@ -128,6 +136,14 @@ def _find_matching_products(
         stmt = stmt.where(or_(*conditions))
     elif brand:
         stmt = stmt.where(Product.brand.ilike(f"%{brand}%"))
+    
+    # Also search by quantity variants in pack_size
+    if qty_variants:
+        qty_conditions = []
+        for var in qty_variants[:5]:
+            qty_conditions.append(Product.pack_size.ilike(f"%{var}%"))
+        if qty_conditions:
+            stmt = stmt.where(or_(*qty_conditions))
 
     candidates = list(db.scalars(stmt.order_by(desc(Product.created_at)).limit(30)).all())
     if not candidates:
@@ -136,7 +152,7 @@ def _find_matching_products(
     target = {
         "title": keywords or brand or "",
         "brand": brand,
-        "pack_size": quantity,
+        "pack_size": norm_qty_str or quantity,
         "variant": None,
     }
     scored: List[tuple[int, Product]] = []

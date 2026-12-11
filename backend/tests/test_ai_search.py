@@ -36,6 +36,7 @@ def _setup_moderator_and_deals(client, db_session, suffix: str):
             "brand": "Amul",
             "pack_size": "1L",
             "price": 58,
+            "auto_verify_if_admin": True,
         },
     )
     assert s1.status_code == 201
@@ -49,6 +50,7 @@ def _setup_moderator_and_deals(client, db_session, suffix: str):
             "url": f"https://www.zepto.com/pn/amul-taaza-milk-1l/pvid/902{suffix}",
             "platform": "Zepto",
             "price": 52,
+            "auto_verify_if_admin": True,
         },
     )
     assert s2.status_code == 201
@@ -63,6 +65,7 @@ def _setup_moderator_and_deals(client, db_session, suffix: str):
             "brand": "Mother Dairy",
             "pack_size": "1L",
             "price": 50,
+            "auto_verify_if_admin": True,
         },
     )
     assert alt.status_code == 201
@@ -260,7 +263,7 @@ def test_deduplicated_search_query_and_ai_localization():
     )
     assert (
         build_deduplicated_search_query("Amul", "Taaza   Toned Milk", "1 L")
-        == "Amul Taaza Toned Milk 1 L"
+        == "Amul Taaza Toned Milk 1000ml"
     )
 
     assert "Amazon India" in SYSTEM_SYNTHESIS_PROMPT
