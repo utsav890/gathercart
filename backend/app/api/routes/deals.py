@@ -27,6 +27,7 @@ from app.schemas.deals import (
 )
 from app.services.deal_engine.deal_engine import recalculate_deal_for_product
 from app.services.discovery.discovery_engine import get_product_comparison
+from app.services.link_intelligence.duplicate_detector import detect_duplicate_product
 from app.services.link_intelligence.product_normalizer import extract_title_from_url_slug
 from app.services.link_intelligence.url_validator import UnsafeUrlError, validate_product_url
 from app.services.pricing.price_observation_service import create_price_observation
@@ -170,50 +171,61 @@ def submit_deal_observation(
         except UnsafeUrlError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid evidence URL: {exc}") from exc
 
-    platform_name = (payload.platform or "").strip() or resolved.store.store_name
+    platform_name = (payload.platform or "").strip() or resolved.platform.display_name
 
-    # Resolve or create canonical Product
+    # Resolve or match existing canonical Product (prevent duplicate products across services)
     product = db.get(Product, payload.product_id) if payload.product_id else None
     if payload.product_id and (not product or product.is_removed):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referenced product not found.")
 
     if not product:
-        cat_id = None
-        if payload.category_slug:
-            cat = db.scalar(select(Category).where(Category.slug == payload.category_slug))
-            if cat:
-                cat_id = cat.id
         resolved_title = (
             (payload.title or "").strip()
             or extract_title_from_url_slug(resolved.original_url)
             or f"Shared {platform_name} Find"
         )
-        product = Product(
+        dup = detect_duplicate_product(
+            db,
+            canonical_url=resolved.canonical_url,
+            original_url=resolved.original_url,
+            brand=payload.brand,
             title=resolved_title,
-            brand=payload.brand.strip() if payload.brand else None,
-            image_url=payload.image_url.strip() if payload.image_url else None,
-            pack_size=payload.pack_size.strip() if payload.pack_size else None,
-            variant=payload.variant.strip() if payload.variant else None,
-            category_id=cat_id,
-            created_by=current_user.id,
+            variant=payload.variant,
         )
-        db.add(product)
-        db.flush()
-
-        db.add(
-            ProductLink(
-                product_id=product.id,
-                url=resolved.original_url,
-                normalized_url=resolved.canonical_url,
-                canonical_url=resolved.canonical_url,
-                domain=resolved.domain,
-                store_id=resolved.store.store_id,
-                platform=platform_name,
-                is_primary=True,
-                is_suspicious=resolved.is_suspicious,
-                warning_reason=resolved.warning_reason,
+        if dup.exists and dup.product:
+            product = dup.product
+        else:
+            cat_id = None
+            if payload.category_slug:
+                cat = db.scalar(select(Category).where(Category.slug == payload.category_slug))
+                if cat:
+                    cat_id = cat.id
+            product = Product(
+                title=resolved_title,
+                brand=payload.brand.strip() if payload.brand else None,
+                image_url=payload.image_url.strip() if payload.image_url else None,
+                pack_size=payload.pack_size.strip() if payload.pack_size else None,
+                variant=payload.variant.strip() if payload.variant else None,
+                category_id=cat_id,
+                created_by=current_user.id,
             )
-        )
+            db.add(product)
+            db.flush()
+
+            db.add(
+                ProductLink(
+                    product_id=product.id,
+                    url=resolved.original_url,
+                    normalized_url=resolved.canonical_url,
+                    canonical_url=resolved.canonical_url,
+                    domain=resolved.domain,
+                    store_id=resolved.platform.platform_id,
+                    platform=platform_name,
+                    is_primary=True,
+                    is_suspicious=resolved.is_suspicious,
+                    warning_reason=resolved.warning_reason,
+                )
+            )
 
     # Find or create ProductListing for this (product, platform)
     listing = db.scalar(
@@ -226,6 +238,9 @@ def submit_deal_observation(
         listing = ProductListing(
             product_id=product.id,
             platform=platform_name,
+            platform_id=resolved.platform.platform_id,
+            parent_platform=resolved.platform.parent_platform,
+            service_type=resolved.platform.service_type,
             platform_product_id=resolved.platform_product_id,
             original_url=resolved.original_url,
             canonical_url=resolved.canonical_url,
@@ -275,11 +290,15 @@ def submit_deal_observation(
 
 
 @router.get("/products/{product_id}/compare")
-def compare_product_across_stores(product_id: str, db: Session = Depends(get_db)):
+def compare_product_across_stores(
+    product_id: str,
+    location: Optional[str] = Query(default=None, max_length=80),
+    db: Session = Depends(get_db),
+):
     product = db.get(Product, product_id)
     if not product or product.is_removed:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
-    return get_product_comparison(db, product)
+    return get_product_comparison(db, product, location=location)
 
 
 @router.post("/deals/match-check")

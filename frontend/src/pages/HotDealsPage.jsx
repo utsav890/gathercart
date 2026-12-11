@@ -15,7 +15,19 @@ import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
 import { useAuth } from "../context/AuthContext";
 
-const PLATFORMS = ["All", "Blinkit", "Zepto", "Swiggy Instamart", "BigBasket", "Amazon India", "Flipkart", "Myntra"];
+const PLATFORMS = [
+  "All",
+  "Blinkit",
+  "Zepto",
+  "Swiggy Instamart",
+  "Flipkart Minutes",
+  "Amazon Now",
+  "BigBasket Now",
+  "BigBasket",
+  "Amazon India",
+  "Flipkart",
+  "Myntra",
+];
 
 export default function HotDealsPage() {
   const { user } = useAuth();

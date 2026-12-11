@@ -1,30 +1,25 @@
 from typing import Dict, List
-from urllib.parse import quote_plus
 
-PLATFORM_SEARCH_TEMPLATES: Dict[str, str] = {
-    "Blinkit": "https://blinkit.com/s/?q={q}",
-    "Zepto": "https://www.zepto.com/search?query={q}",
-    "Swiggy Instamart": "https://www.swiggy.com/instamart/search?custom_back=true&query={q}",
-    "BigBasket": "https://www.bigbasket.com/ps/?q={q}",
-    "Amazon India": "https://www.amazon.in/s?k={q}",
-    "Flipkart": "https://www.flipkart.com/search?q={q}",
-}
+from app.services.discovery.adapters import PLATFORM_ADAPTERS
 
 
 def build_platform_search_links(query: str, exclude_platforms: set[str] | None = None) -> List[Dict[str, str]]:
-    """Build external search links for platforms without a verified listing (never claimed as verified)."""
-    encoded = quote_plus((query or "").strip())
-    if not encoded:
+    """Build external search links via platform adapters for platforms without verified listings."""
+    clean_q = (query or "").strip()
+    if not clean_q:
         return []
     excluded = {p.lower() for p in (exclude_platforms or set())}
     links: List[Dict[str, str]] = []
-    for platform, tmpl in PLATFORM_SEARCH_TEMPLATES.items():
-        if platform.lower() in excluded:
+    for adapter in PLATFORM_ADAPTERS.values():
+        if adapter.display_name.lower() in excluded or adapter.platform_id in excluded:
             continue
         links.append(
             {
-                "platform": platform,
-                "search_url": tmpl.format(q=encoded),
+                "platform_id": adapter.platform_id,
+                "platform": adapter.display_name,
+                "parent_platform": adapter.parent_platform,
+                "service_type": adapter.service_type,
+                "search_url": adapter.build_search_url(clean_q),
                 "link_type": "search_link",
                 "note": "External search link — not a verified listing.",
             }

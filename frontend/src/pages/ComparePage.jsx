@@ -5,7 +5,19 @@ import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
 import { useAuth } from "../context/AuthContext";
 
-const PLATFORMS = ["Blinkit", "Zepto", "Swiggy Instamart", "BigBasket", "Amazon India", "Flipkart", "Myntra", "Other Store"];
+const PLATFORMS = [
+  "Blinkit",
+  "Zepto",
+  "Swiggy Instamart",
+  "Flipkart Minutes",
+  "Amazon Now",
+  "BigBasket Now",
+  "BigBasket",
+  "Amazon India",
+  "Flipkart",
+  "Myntra",
+  "Other Store",
+];
 
 export default function ComparePage() {
   const { id } = useParams();
@@ -14,6 +26,7 @@ export default function ComparePage() {
   const [products, setProducts] = useState([]);
   const [comparison, setComparison] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [locationFilter, setLocationFilter] = useState("");
   const [form, setForm] = useState({
     url: "",
     platform: "Zepto",
@@ -41,14 +54,15 @@ export default function ComparePage() {
     }
     setLoading(true);
     try {
-      const res = await api.get(`/products/${id}/compare`);
+      const params = locationFilter.trim() ? { location: locationFilter.trim() } : {};
+      const res = await api.get(`/products/${id}/compare`, { params });
       setComparison(res.data);
     } catch {
       setComparison(null);
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, locationFilter]);
 
   useEffect(() => {
     loadComparison();
@@ -101,18 +115,27 @@ export default function ComparePage() {
             </p>
           </div>
 
-          <select
-            value={id || ""}
-            onChange={(e) => e.target.value && navigate(`/products/${e.target.value}/compare`)}
-            className="min-w-[240px] rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-700"
-          >
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              placeholder="Filter by PIN / Area..."
+              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm"
+            />
+            <select
+              value={id || ""}
+              onChange={(e) => e.target.value && navigate(`/products/${e.target.value}/compare`)}
+              className="min-w-[220px] rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-700"
+            >
             <option value="">Select a product to compare...</option>
             {products.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
-          </select>
+            </select>
+          </div>
         </div>
       </section>
 
@@ -153,6 +176,16 @@ export default function ComparePage() {
                         <span className="font-display text-base font-bold text-[#252821]">
                           {lst.platform}
                         </span>
+                        {lst.service_type === "quick_commerce" && (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Quick Commerce
+                          </span>
+                        )}
+                        {lst.location_matched && (
+                          <span className="rounded-full bg-[#E8EFE9] px-2 py-0.5 text-[10px] font-semibold text-[#075B46]">
+                            Matches PIN
+                          </span>
+                        )}
                         {idx === 0 && comparison.verified_listings.length > 1 && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#075B46] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                             <BadgeCheck className="h-3 w-3" /> Cheapest among checked stores

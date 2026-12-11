@@ -21,7 +21,7 @@ def _is_fresh(obs: PriceObservation, now: datetime) -> bool:
     return exp > now
 
 
-def get_product_comparison(db: Session, product: Product) -> Dict[str, Any]:
+def get_product_comparison(db: Session, product: Product, location: str | None = None) -> Dict[str, Any]:
     """Compare all verified & pending listings for a product, plus search links and alternatives."""
     now = datetime.now(timezone.utc)
     listings = db.scalars(
@@ -31,24 +31,36 @@ def get_product_comparison(db: Session, product: Product) -> Dict[str, Any]:
     verified_listings: List[Dict[str, Any]] = []
     pending_listings: List[Dict[str, Any]] = []
     checked_platforms: set[str] = set()
+    loc_clean = (location or "").strip().lower()
 
     for lst in listings:
         checked_platforms.add(lst.platform)
-        latest_obs = db.scalar(
-            select(PriceObservation)
-            .where(PriceObservation.listing_id == lst.id)
-            .order_by(desc(PriceObservation.observed_at))
-        )
+        obs_stmt = select(PriceObservation).where(PriceObservation.listing_id == lst.id)
+        if loc_clean:
+            loc_obs = db.scalar(
+                obs_stmt.where(PriceObservation.location.ilike(f"%{loc_clean}%"))
+                .order_by(desc(PriceObservation.observed_at))
+            )
+            latest_obs = loc_obs or db.scalar(obs_stmt.order_by(desc(PriceObservation.observed_at)))
+        else:
+            latest_obs = db.scalar(obs_stmt.order_by(desc(PriceObservation.observed_at)))
         if not latest_obs:
             continue
+
+        obs_loc = (latest_obs.location or lst.location or "").strip()
+        location_matched = bool(loc_clean and loc_clean in obs_loc.lower())
 
         entry = {
             "listing_id": lst.id,
             "observation_id": latest_obs.id,
             "platform": lst.platform,
+            "platform_id": lst.platform_id,
+            "parent_platform": lst.parent_platform,
+            "service_type": lst.service_type,
             "original_url": lst.original_url,
             "availability": lst.availability,
-            "location": latest_obs.location or lst.location,
+            "location": obs_loc or None,
+            "location_matched": location_matched,
             "price": latest_obs.price,
             "mrp": latest_obs.mrp,
             "delivery_fee": latest_obs.delivery_fee,

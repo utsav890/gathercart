@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Dict, List, Literal, Optional
 
+from app.services.url_resolver.platform_detector import detect_platform
+
 ExtractionSupportStatus = Literal[
     "permitted_public_metadata",
     "restricted_manual_fallback",
@@ -171,15 +173,16 @@ def detect_store(domain: str, path: str = "") -> StoreInfo:
     if clean.startswith("www."):
         clean = clean[4:]
 
-    if clean == "flipkart.com" and "/minutes" in (path or "").lower():
+    plat = detect_platform(clean, path)
+    if plat.platform_id != "other":
         return StoreInfo(
-            store_id="flipkart_minutes",
-            store_name="Flipkart Minutes",
-            canonical_domain="flipkart.com",
-            logo_ref="flipkart",
-            extraction_support_status="restricted_manual_fallback",
+            store_id=plat.platform_id,
+            store_name=plat.display_name,
+            canonical_domain=plat.canonical_domain,
+            logo_ref=plat.platform_id,
+            extraction_support_status=plat.extraction_support_status,  # type: ignore[arg-type]
             capabilities=["store_identification", "url_canonicalization", "manual_entry"],
-            limitation_note="Flipkart Minutes uses location-gated availability; enter or verify details manually.",
+            limitation_note=plat.limitation_note,
         )
 
     if clean in STORE_REGISTRY:

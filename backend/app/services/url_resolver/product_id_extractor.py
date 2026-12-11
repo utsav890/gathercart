@@ -27,8 +27,12 @@ def extract_platform_product_id(url: str, store_id: str) -> Optional[str]:
         m = re.search(r"/prid/([a-z0-9-]+)", path, re.IGNORECASE)
         if m:
             return m.group(1)
-    elif store_id == "bigbasket":
+    elif store_id in {"bigbasket", "bigbasket_now"}:
         m = re.search(r"/pd/(\d+)", path)
+        if m:
+            return m.group(1)
+    elif store_id == "swiggy_instamart":
+        m = re.search(r"/item/([a-z0-9-]+)", path, re.IGNORECASE)
         if m:
             return m.group(1)
     elif store_id == "myntra":
