@@ -8,6 +8,7 @@ import {
   Flag,
   Heart,
   Link2,
+  MapPin,
   MessageCircle,
   PlusCircle,
   Search,
@@ -22,6 +23,7 @@ import ReportModal from "../components/ReportModal";
 import SafeLinkModal from "../components/SafeLinkModal";
 import { useAuth } from "../context/AuthContext";
 import { useSafeLink } from "../hooks/useSafeLink";
+import { useUserLocation } from "../hooks/useUserLocation";
 
 const PLATFORMS = ["All", "Amazon", "Flipkart", "Zepto", "Blinkit", "Myntra", "Nykaa", "Other"];
 const SEARCH_SUGGESTIONS = [
@@ -36,6 +38,7 @@ export default function HomeFeedPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
+  const { location: userLocation, detecting: detectingLocation, detectLocation } = useUserLocation();
   const [searchInput, setSearchInput] = useState("");
   const [recentSearches, setRecentSearches] = useState(() => {
     try {
@@ -236,6 +239,22 @@ export default function HomeFeedPage() {
         </form>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+            <MapPin className="h-3 w-3" />
+            {userLocation.label ? (
+              <span>{userLocation.label}</span>
+            ) : detectingLocation ? (
+              <span>Detecting location...</span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => detectLocation()}
+                className="underline hover:text-emerald-950"
+              >
+                Detect location
+              </button>
+            )}
+          </span>
           <span className="text-xs font-medium text-stone-500">Try:</span>
           {SEARCH_SUGGESTIONS.map((suggestion) => (
             <button

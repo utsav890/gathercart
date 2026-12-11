@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  MapPin,
   MessageSquareText,
   Search,
   Send,
@@ -20,6 +21,7 @@ import {
 import api from "../api/client";
 import SafeLinkModal from "../components/SafeLinkModal";
 import { useSafeLink } from "../hooks/useSafeLink";
+import { useUserLocation } from "../hooks/useUserLocation";
 
 const PROGRESS_STAGES = [
   { key: "understanding_search", label: "Understanding your search" },
@@ -47,6 +49,8 @@ export default function SearchResultsPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { safeLinkInfo, openSafeLink, closeSafeLink } = useSafeLink();
+  const { location: userLocation } = useUserLocation();
+  const detectedLocationText = userLocation.pin || userLocation.city || "";
 
   const initialQuery = searchParams.get("q") || "";
   const initialId = searchParams.get("id") || "";
@@ -79,8 +83,14 @@ export default function SearchResultsPage() {
         } else {
           const isUrl = /^https?:\/\//i.test(initialQuery.trim());
           res = isUrl
-            ? await api.post("/search/url", { url: initialQuery.trim() })
-            : await api.post("/search/ai", { query: initialQuery.trim() });
+            ? await api.post("/search/url", {
+                url: initialQuery.trim(),
+                location: detectedLocationText || null,
+              })
+            : await api.post("/search/ai", {
+                query: initialQuery.trim(),
+                location: detectedLocationText || null,
+              });
         }
         if (!cancelled) {
           setData(res.data);
@@ -99,7 +109,7 @@ export default function SearchResultsPage() {
     return () => {
       cancelled = true;
     };
-  }, [initialQuery, initialId]);
+  }, [initialQuery, initialId, detectedLocationText]);
 
   const handleNewSearch = (e) => {
     e.preventDefault();
@@ -249,6 +259,12 @@ export default function SearchResultsPage() {
                   <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
                     {data.checked_platforms_count || 0} platform(s) with real listings
                   </span>
+                  {(data.location || userLocation.label) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 font-medium text-stone-700">
+                      <MapPin className="h-3 w-3 text-emerald-700" />
+                      {data.location || userLocation.label}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="text-right text-xs text-stone-500">

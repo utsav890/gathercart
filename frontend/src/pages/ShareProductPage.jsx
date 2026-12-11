@@ -206,7 +206,7 @@ export default function ShareProductPage() {
         classification_confidence: preview?.detected?.classification_confidence || null,
         observed_price: form.observed_price ? Number(form.observed_price) : null,
         currency: form.currency,
-        location_pin: form.location_pin.trim() || null,
+        location_pin: form.location_pin.trim() || savedLoc.pin || savedLoc.city || null,
         description: form.description.trim() || null,
         tags: form.tags.trim() || null,
         share_to_feed: form.share_to_feed,

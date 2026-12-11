@@ -4,6 +4,7 @@ import { BadgeCheck, ExternalLink, PlusCircle, Scale, Search } from "lucide-reac
 import api from "../api/client";
 import { formatPrice } from "../components/ProductCard";
 import { useAuth } from "../context/AuthContext";
+import { useUserLocation } from "../hooks/useUserLocation";
 
 const PLATFORMS = [
   "Blinkit",
@@ -23,10 +24,11 @@ export default function ComparePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { location: userLocation } = useUserLocation();
   const [products, setProducts] = useState([]);
   const [comparison, setComparison] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [locationFilter, setLocationFilter] = useState("");
+  const [locationFilter, setLocationFilter] = useState(() => userLocation.pin || userLocation.city || "");
   const [form, setForm] = useState({
     url: "",
     platform: "Zepto",
