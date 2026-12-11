@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import { AuthProvider } from "./context/AuthContext";
+import AssistantPage from "./pages/AssistantPage";
 import CollectionDetailPage from "./pages/CollectionDetailPage";
 import CollectionsPage from "./pages/CollectionsPage";
 import ComparePage from "./pages/ComparePage";
@@ -25,6 +26,7 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route path="/" element={<HomeFeedPage />} />
+            <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/deals" element={<HotDealsPage />} />
             <Route path="/discover" element={<DiscoverPage />} />
             <Route path="/compare" element={<ComparePage />} />

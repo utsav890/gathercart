@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Bell,
   BookmarkCheck,
+  Bot,
   Compass,
   Flame,
   FolderHeart,
@@ -17,6 +18,7 @@ import { useAuth } from "../context/AuthContext";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/assistant", label: "Ask AI", icon: Bot },
   { to: "/deals", label: "Hot Deals", icon: Flame },
   { to: "/discover", label: "Discover", icon: Compass },
   { to: "/compare", label: "Compare", icon: Scale },
@@ -29,12 +31,12 @@ const NAV_ITEMS = [
 
 const MOBILE_NAV_ITEMS = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/assistant", label: "Ask AI", icon: Bot },
   { to: "/deals", label: "Deals", icon: Flame },
   { to: "/discover", label: "Explore", icon: Compass },
   { to: "/share", label: "Share", icon: PlusCircle },
   { to: "/compare", label: "Compare", icon: Scale },
   { to: "/lists", label: "Lists", icon: ShoppingBag },
-  { to: "/profile", label: "Profile", icon: User },
 ];
 
 export default function Layout() {

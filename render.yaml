@@ -27,3 +27,13 @@ services:
         value: product-media
       - key: SUPABASE_PRIVATE_BUCKET
         value: receipt-evidence
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_MODEL
+        value: nvidia/llama-3.1-nemotron-70b-instruct
+      - key: NVIDIA_TIMEOUT
+        value: "25.0"
+      - key: NVIDIA_MAX_RETRIES
+        value: "2"

@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     rate_limit_requests_per_minute: int = 120
     max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB
 
+    # NVIDIA Nemotron AI Agent Configuration (never hardcode keys)
+    nvidia_api_key: Optional[str] = None
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_model: str = "nvidia/llama-3.1-nemotron-70b-instruct"
+    nvidia_timeout: float = 25.0
+    nvidia_max_retries: int = 2
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
